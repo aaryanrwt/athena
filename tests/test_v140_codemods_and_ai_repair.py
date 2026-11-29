@@ -1045,7 +1045,7 @@ def test_cli_provider_popen_stub_model_error_and_timeout_cleanup(
         else:
             sh_p = stub_bin / name
             sh_p.write_text(
-                f'#!/usr/bin/env sh\nSTUB_WRAP={wrap} exec "{sys.executable}" "{stub_py}" "$@"\n',
+                f'#!/usr/bin/env sh\nexport STUB_WRAP={wrap}\nexec "{sys.executable}" "{stub_py}" "$@"\n',
                 encoding="utf-8",
             )
             sh_p.chmod(0o755)
@@ -1358,6 +1358,11 @@ def test_ai_prompt_includes_instructions_and_rejection_feedback(
                 }
             }
 
+    monkeypatch.setattr(
+        _httpx,
+        "get",
+        lambda *a, **kw: SimpleNamespace(status_code=200, json=lambda: {"models": [{"name": "qwen3:4b"}]}),
+    )
     monkeypatch.setattr(_httpx, "post", lambda *a, **kw: _FakeResp())
     res = invoke_ai_provider_for_task(repo, task, provider="ollama", model="qwen3:4b", timeout_sec=15)
     assert res.status == "no_edits"
@@ -1581,3 +1586,195 @@ def test_openai_compat_400_max_tokens_fallback_and_length_error(monkeypatch: pyt
     assert content is None
     assert err is not None
     assert "truncated at max_tokens=4096" in err
+
+
+def test_definition_diff_includes_full_replacement_api_and_sibling_header(tmp_path: Path) -> None:
+    repo = tmp_path / "full_def_diff"
+    _init_repo(repo)
+    padding = "\n".join(f"# spacer comment {i}" for i in range(60))
+    (repo / "parser.h").write_text(
+        "int old_parse_value(const char *buf);\n",
+        encoding="utf-8",
+    )
+    (repo / "parser.c").write_text(
+        f"#include \"parser.h\"\n{padding}\nint old_parse_value(const char *buf) {{\n    return buf ? 1 : 0;\n}}\n",
+        encoding="utf-8",
+    )
+    (repo / "consumer.c").write_text(
+        "#include \"parser.h\"\nint run_app(void) {\n    return old_parse_value(\"ok\");\n}\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "parser.h").write_text(
+        "int new_parse_value_ex(const char *buf, int flags);\n",
+        encoding="utf-8",
+    )
+    (repo / "parser.c").write_text(
+        f"#include \"parser.h\"\n{padding}\nint new_parse_value_ex(const char *buf, int flags) {{\n    return (buf && flags) ? 1 : 0;\n}}\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 replace api")
+
+    ext = extract_revision_range_data(repo, base_ref="v1", target_ref="HEAD")
+    struct = run_structural_code_analysis(ext)
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False, _extraction=ext, _structural=struct)
+    tasks = build_ai_repair_tasks(repo, ext, struct, plan)
+    assert tasks
+    diff_txt = "\n".join(t.definition_diff_excerpt for t in tasks)
+    assert "new_parse_value_ex" in diff_txt
+    assert "Related changed file: parser.h" in diff_txt or "parser.h" in diff_txt
+
+
+def test_error_location_parser_and_dynamic_slice_injection_path_jailed(tmp_path: Path) -> None:
+    from athena.ai_providers import augment_repair_tasks_with_error_slices, extract_error_file_locations
+
+    outside_file = tmp_path / "outside.py"
+    outside_file.write_text("SECRET = 1\n", encoding="utf-8")
+
+    repo = tmp_path / "err_loc_repo"
+    _init_repo(repo)
+    (repo / "src").mkdir()
+    (repo / "include").mkdir()
+    (repo / "src" / "api.py").write_text("def run(x: int) -> int:\n    return x\n", encoding="utf-8")
+    (repo / "src" / "lib.rs").write_text("pub fn go() {}\n", encoding="utf-8")
+    (repo / "include" / "cJSON.h").write_text("typedef struct cJSON cJSON;\n", encoding="utf-8")
+    (repo / "wrap_test.go").write_text("package demo\nfunc TestWrap() {}\n", encoding="utf-8")
+    (repo / "App.java").write_text("class App {}\n", encoding="utf-8")
+    (repo / "app.ts").write_text("export const x = 1;\n", encoding="utf-8")
+    (repo / "caller.py").write_text("from src.api import run\n\ndef call():\n    return run(1)\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "src" / "api.py").write_text("def run(x: int, mode: str) -> int:\n    return x\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    feedback = "\n".join([
+        f'File "{outside_file}", line 1, in <module>',
+        'File "../outside.py", line 1',
+        'File ".git/config", line 1',
+        'File "src/api.py", line 2, in run',
+        "wrap_test.go:2: not enough arguments",
+        "include/cJSON.h:1: error: unknown type",
+        "  --> src/lib.rs:1:1",
+        "App.java:[1,7] cannot find symbol",
+        "app.ts(1,14): error TS2322",
+    ])
+    locs = extract_error_file_locations(repo, feedback, max_locations=10)
+    found_paths = [fp for fp, _ln in locs]
+    assert "../outside.py" not in found_paths
+    assert ".git/config" not in found_paths
+    assert all("outside.py" not in fp for fp in found_paths)
+    assert "wrap_test.go" in found_paths
+    assert "include/cJSON.h" in found_paths
+    assert "src/lib.rs" in found_paths
+    assert "App.java" in found_paths
+    assert "app.ts" in found_paths
+
+    ext = extract_revision_range_data(repo, base_ref="v1", target_ref="HEAD")
+    struct = run_structural_code_analysis(ext)
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False, _extraction=ext, _structural=struct)
+    tasks = build_ai_repair_tasks(repo, ext, struct, plan)
+    assert tasks
+    aug = augment_repair_tasks_with_error_slices(repo, ext, tasks, feedback, max_extra_slices=8)
+    assert "wrap_test.go" in aug[0].allowed_files
+    assert "include/cJSON.h" in aug[0].allowed_files
+    assert any(cs.file_path == "wrap_test.go" and cs.enclosing_symbol == "compiler_or_test_error" for cs in aug[0].target_callers)
+
+
+def test_closed_loop_iteration2_repairs_compiler_flagged_sibling_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ATHENA_GAIN_LOG", str(tmp_path / "gain.jsonl"))
+    repo = tmp_path / "iter2_sibling"
+    _init_repo(repo)
+    (repo / "api.py").write_text("def compute(x: int) -> int:\n    return x * 2\n", encoding="utf-8")
+    (repo / "caller.py").write_text("from api import compute\n\ndef calc() -> int:\n    return compute(5)\n", encoding="utf-8")
+    # extra_helper.py breaks at runtime (not directly referencing compute() in AST)
+    (repo / "extra_helper.py").write_text(
+        "def scale_factor() -> int:\n    raise ValueError('unconfigured scale factor')\n",
+        encoding="utf-8",
+    )
+    (repo / "test_all.py").write_text(
+        "from caller import calc\nfrom extra_helper import scale_factor\n\n"
+        "def test_both():\n"
+        "    assert calc() == 10\n"
+        "    assert scale_factor() == 2\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "api.py").write_text("def compute(x: int, mult: int) -> int:\n    return x * mult\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    monkeypatch.setattr(
+        "athena.verify_fix.resolve_ai_provider",
+        lambda req, **kw: SimpleNamespace(provider="ollama", available=True, default_model="mock-coder"),
+    )
+    seen_allowed: list[list[str]] = []
+
+    def _ai_by_iter(repo_root, task, *, provider, model, base_url, feedback, timeout_sec):
+        seen_allowed.append(list(task.allowed_files))
+        if len(seen_allowed) == 1:
+            ed = FixEdit(
+                file_path="caller.py",
+                start_line=4,
+                end_line=4,
+                original_text="    return compute(5)",
+                replacement_text="    return compute(5, 2)",
+            )
+            pt = FixPatch(
+                fix_id="p1",
+                finding_id=task.finding_id,
+                symbol_name=task.symbol_name,
+                file_path="caller.py",
+                category="caller_update",
+                applicability="review_required",
+                summary="update caller",
+                edits=[ed],
+                source=f"ai:{provider}",
+            )
+            return AIProviderPatchResult(provider=provider, model=model, task_id=task.task_id, status="ok", patches=[pt])
+        assert "extra_helper.py" in task.allowed_files
+        ed = FixEdit(
+            file_path="extra_helper.py",
+            start_line=2,
+            end_line=2,
+            original_text="    raise ValueError('unconfigured scale factor')",
+            replacement_text="    return 2",
+        )
+        pt = FixPatch(
+            fix_id="p2",
+            finding_id=task.finding_id,
+            symbol_name=task.symbol_name,
+            file_path="extra_helper.py",
+            category="caller_update",
+            applicability="review_required",
+            summary="update flagged sibling",
+            edits=[ed],
+            source=f"ai:{provider}",
+        )
+        return AIProviderPatchResult(provider=provider, model=model, task_id=task.task_id, status="ok", patches=[pt])
+
+    monkeypatch.setattr("athena.verify_fix.invoke_ai_provider_for_task", _ai_by_iter)
+    rep = run_closed_loop_repair(
+        repo,
+        base_ref="v1",
+        target_ref="HEAD",
+        provider="ollama",
+        apply=True,
+        max_iterations=2,
+        rollback_on_fail=True,
+    )
+    assert rep.status == "ok" and rep.verified_ok is True
+    assert len(rep.iterations) == 2
+    assert "extra_helper.py" in seen_allowed[-1]
+    assert "return 2" in (repo / "extra_helper.py").read_text(encoding="utf-8")

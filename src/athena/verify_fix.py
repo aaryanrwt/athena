@@ -27,6 +27,7 @@ from athena.ai_providers import (
     AIProviderPatchResult,
     AIRepairTask,
     SUPPORTED_AI_PROVIDERS,
+    augment_repair_tasks_with_error_slices,
     build_ai_repair_tasks,
     invoke_ai_provider_for_task,
     resolve_ai_provider,
@@ -1513,9 +1514,14 @@ def run_closed_loop_repair(
             feedback = pre_verify.feedback_for_ai
 
         for iter_idx in range(1, max_iterations + 1):
-            # Rebuild fresh task context on iteration 2+ so AI sees updated disk lines
+            # Rebuild fresh task context on iteration 2+ and inject compiler/test error slices
             cur_tasks = ai_tasks
-            if iter_idx > 1:
+            if iter_idx == 1:
+                if feedback.strip():
+                    cur_tasks = augment_repair_tasks_with_error_slices(
+                        repo_root, initial_extraction, cur_tasks, feedback
+                    )
+            else:
                 cur_ext = extract_revision_range_data(repo_root, base_ref=verify_base_sha, target_ref="WORKING_TREE", max_commits=100)
                 cur_struct = run_structural_code_analysis(cur_ext)
                 cur_tasks = build_ai_repair_tasks(
@@ -1527,6 +1533,10 @@ def run_closed_loop_repair(
                     include_low_confidence=include_low_confidence,
                     affected_tests=affected_tests_list,
                 ) or ai_tasks
+                if feedback.strip():
+                    cur_tasks = augment_repair_tasks_with_error_slices(
+                        repo_root, cur_ext, cur_tasks, feedback
+                    )
 
             iter_results: list[AIProviderPatchResult] = []
             iter_patches: list[FixPatch] = []
