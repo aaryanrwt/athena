@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 
 from athena import __version__
-from athena.agent_installer import _HERMES_PLUGIN_YAML
 from athena.debt_tracker import scan_shortcut_debt
 from athena.evidence_store import resolve_completeness
 from athena.graph_query import get_community, get_neighbors
@@ -19,7 +18,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def test_version_and_docs_sync() -> None:
     assert __version__ == "1.4.0"
-    assert 'version: "1.4.0"' in _HERMES_PLUGIN_YAML
     changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.4.0" in changelog
     readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")

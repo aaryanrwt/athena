@@ -6,17 +6,381 @@ downstream callers directly to the pytest, Playwright, or unit test files that e
 
 from __future__ import annotations
 
+import math
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from athena.evidence_store import paginate_items
-from athena.git_inspector import MAX_SOURCE_BLOB_BYTES, extract_revision_range_data
+from athena.git_inspector import MAX_SOURCE_BLOB_BYTES, RawRangeExtraction, extract_revision_range_data
 from athena.graph_store import _collect_tracked_source_files, _is_test_or_utility_path
 from athena.security import validate_repo_path
+from athena.treesitter_parser import get_language_family
 
 _IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 _E2E_MARKERS = (".spec.ts", ".spec.js", ".e2e.ts", ".e2e.js", "playwright")
+_DEF_SYM_RE = re.compile(
+    r"(?:def|async\s+def|class|function|export\s+(?:async\s+)?function|func|fn|pub\s+fn|struct|interface|trait|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"
+)
+
+_GENERIC_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "abstract",
+        "args",
+        "assert",
+        "async",
+        "await",
+        "base",
+        "bool",
+        "boolean",
+        "break",
+        "build",
+        "byte",
+        "bytes",
+        "call",
+        "case",
+        "catch",
+        "check",
+        "class",
+        "client",
+        "clone",
+        "close",
+        "common",
+        "config",
+        "const",
+        "context",
+        "continue",
+        "copy",
+        "core",
+        "count",
+        "crate",
+        "create",
+        "data",
+        "default",
+        "delete",
+        "describe",
+        "dict",
+        "elif",
+        "else",
+        "enum",
+        "error",
+        "errors",
+        "except",
+        "expect",
+        "export",
+        "extends",
+        "false",
+        "field",
+        "fields",
+        "file",
+        "files",
+        "final",
+        "finally",
+        "fixture",
+        "float",
+        "format",
+        "from",
+        "func",
+        "function",
+        "future",
+        "helper",
+        "helpers",
+        "impl",
+        "implements",
+        "import",
+        "index",
+        "info",
+        "init",
+        "interface",
+        "internal",
+        "item",
+        "items",
+        "kwargs",
+        "length",
+        "line",
+        "lines",
+        "list",
+        "load",
+        "main",
+        "match",
+        "meta",
+        "mock",
+        "model",
+        "models",
+        "module",
+        "name",
+        "names",
+        "namespace",
+        "none",
+        "null",
+        "number",
+        "object",
+        "open",
+        "option",
+        "options",
+        "override",
+        "package",
+        "param",
+        "params",
+        "parse",
+        "patch",
+        "path",
+        "paths",
+        "private",
+        "protected",
+        "public",
+        "pytest",
+        "raise",
+        "read",
+        "readonly",
+        "recv",
+        "remove",
+        "render",
+        "request",
+        "requests",
+        "response",
+        "responses",
+        "result",
+        "results",
+        "return",
+        "save",
+        "self",
+        "send",
+        "server",
+        "setup",
+        "shared",
+        "size",
+        "spec",
+        "start",
+        "static",
+        "stop",
+        "string",
+        "struct",
+        "super",
+        "switch",
+        "sync",
+        "teardown",
+        "test",
+        "tests",
+        "this",
+        "throw",
+        "trait",
+        "true",
+        "tuple",
+        "type",
+        "types",
+        "typing",
+        "undefined",
+        "unittest",
+        "update",
+        "using",
+        "util",
+        "utils",
+        "value",
+        "values",
+        "verify",
+        "virtual",
+        "void",
+        "while",
+        "with",
+        "write",
+        "yield",
+    }
+)
+
+_GENERIC_STEMS: frozenset[str] = frozenset(
+    {
+        "__init__",
+        "init",
+        "mod",
+        "lib",
+        "index",
+        "base",
+        "main",
+        "utils",
+        "util",
+        "helpers",
+        "helper",
+        "common",
+        "shared",
+        "types",
+        "models",
+        "interface",
+        "client",
+        "server",
+        "core",
+        "conftest",
+    }
+)
+
+_GENERIC_DIR_PARTS: frozenset[str] = frozenset(
+    {
+        "src",
+        "lib",
+        "pkg",
+        "internal",
+        "_internal",
+        "packages",
+        "python",
+        "dotnet",
+        "tests",
+        "test",
+        "unit",
+        "unittests",
+        "resources",
+        "connectors",
+        "common",
+    }
+)
+
+
+_TEST_CODE_EXTS: tuple[str, ...] = (
+    ".py",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".go",
+    ".rs",
+    ".cs",
+    ".java",
+    ".kt",
+    ".kts",
+    ".scala",
+    ".swift",
+    ".php",
+    ".rb",
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cxx",
+)
+_FIXTURE_DIR_PARTS = frozenset(
+    {
+        "assets",
+        "fixtures",
+        "fixture",
+        "testdata",
+        "snapshots",
+        "__snapshots__",
+        "mocks",
+        "stubs",
+        "examples",
+        "samples",
+        "vendor",
+        "node_modules",
+    }
+)
+_EXPLICIT_TEST_BASENAME_RE = re.compile(
+    r"(?:^(?:test_|spec_)|"
+    r"(?:_test|\.test|\.spec|\.e2e|_spec|_unittest|test|tests|suite|suites)\."
+    r"[a-z0-9]+$)",
+    re.IGNORECASE,
+)
+
+
+def _is_test_file_for_selection(rel: str) -> bool:
+    norm = rel.replace("\\", "/")
+    low = norm.lower()
+    if not low.endswith(_TEST_CODE_EXTS):
+        return False
+    parts = [p for p in low.split("/") if p]
+    base = parts[-1] if parts else ""
+    dir_parts = parts[:-1]
+
+    wrapped = f"/{low}"
+    has_src_dir = "/src/" in wrapped
+    has_explicit_test_dir = any(
+        seg in {"test", "tests", "__tests__", "spec", "specs", "unittests"}
+        or seg.endswith((".tests", ".unittests", "-tests", "-test"))
+        for seg in dir_parts
+    )
+    stem = Path(norm).stem
+    junit_prefix_test = (
+        not (has_src_dir and not has_explicit_test_dir)
+        and base.startswith("test")
+        and len(stem) > 4
+        and stem.startswith("Test")
+        and stem[4:5].isupper()
+    )
+    explicit_test_name = bool(_EXPLICIT_TEST_BASENAME_RE.search(base)) or junit_prefix_test
+
+    if any(seg in _FIXTURE_DIR_PARTS for seg in dir_parts) and not explicit_test_name:
+        return False
+
+    if has_src_dir and not has_explicit_test_dir and not explicit_test_name:
+        return False
+
+    if explicit_test_name or has_explicit_test_dir:
+        return True
+    if any(tok in low for tok in ("unittests/", ".tests/", "tests.")):
+        return True
+    return _is_test_or_utility_path(norm)
+
+
+def _norm_alnum(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _split_words(ident: str) -> list[str]:
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", ident)
+    out: list[str] = []
+    for raw in re.split(r"[_\-./]+", spaced):
+        w = raw.lower()
+        if len(w) >= 3 and w not in _GENERIC_STOPWORDS:
+            out.append(w)
+            if len(w) >= 5 and w.endswith("s") and not w.endswith("ss"):
+                out.append(w[:-1])
+    return out
+
+
+def _test_stem_variants(rel: str) -> tuple[str, str, set[str]]:
+    """Return (raw_stem_lower, normalized_stripped_stem, stem_word_tokens)."""
+    orig_stem = Path(rel).stem
+    stem_low = orig_stem.lower()
+    stripped = stem_low
+    if stripped.startswith(("test_", "spec_")):
+        stripped = stripped.split("_", 1)[1]
+    elif stripped.startswith("test") and len(orig_stem) > 4 and orig_stem[4:5].isupper():
+        stripped = stripped[4:]
+    for sfx in (".spec", ".test", ".e2e", "_unittest", "_tests", "_test", "_spec", "suites", "suite", "tests", "test", "spec"):
+        if stripped.endswith(sfx) and len(stripped) > len(sfx) + 1:
+            stripped = stripped[: -len(sfx)]
+            break
+    return stem_low, _norm_alnum(stripped), set(_split_words(stripped))
+
+
+def _extract_diff_symbols_and_idents(diff_text: str, fallback_blob: str) -> tuple[set[str], set[str]]:
+    diff_syms: set[str] = set()
+    diff_idents: set[str] = set()
+    if diff_text:
+        changed_lines: list[str] = []
+        for ln in diff_text.splitlines():
+            if ln.startswith(("---", "+++", "@@")):
+                continue
+            if ln.startswith(("+", "-")):
+                changed_lines.append(ln[1:])
+        if changed_lines:
+            joined = "\n".join(changed_lines)
+            for m in _DEF_SYM_RE.finditer(joined):
+                sym = m.group(1)
+                if len(sym) >= 3 and sym.lower() not in _GENERIC_STOPWORDS:
+                    diff_syms.add(sym)
+            for tok in _IDENT_RE.findall(joined):
+                if len(tok) >= 4 and tok.lower() not in _GENERIC_STOPWORDS:
+                    diff_idents.add(tok)
+                    if len(diff_idents) >= 120:
+                        break
+    if not diff_idents and fallback_blob:
+        for tok in _IDENT_RE.findall(fallback_blob):
+            if len(tok) >= 4 and tok.lower() not in _GENERIC_STOPWORDS:
+                diff_idents.add(tok)
+                if len(diff_idents) >= 80:
+                    break
+    return diff_syms, diff_idents
 
 
 def predict_affected_tests(
@@ -26,34 +390,108 @@ def predict_affected_tests(
     target_ref: str = "HEAD",
     offset: int = 0,
     limit: int | None = None,
+    _extraction: RawRangeExtraction | None = None,
+    _structural: Any | None = None,
 ) -> dict[str, Any]:
     """Select test files (pytest, Playwright, unit/e2e) impacted by changes in base_ref..target_ref."""
     _, _, _, _ = paginate_items((), offset=offset, limit=limit, max_limit=500, strict=True)
-    repo_root = validate_repo_path(repo_path)
-    extraction = extract_revision_range_data(
-        repo_path_input=repo_root,
-        base_ref=base_ref,
-        target_ref=target_ref,
-        max_commits=100,
-    )
+    if _extraction is not None:
+        repo_root = _extraction.repo_path
+        extraction = _extraction
+    else:
+        repo_root = validate_repo_path(repo_path)
+        extraction = extract_revision_range_data(
+            repo_path_input=repo_root,
+            base_ref=base_ref,
+            target_ref=target_ref,
+            max_commits=100,
+        )
 
-    changed_paths = [cf.file_path for cf in extraction.changed_files]
-    changed_stems = {Path(p).stem for p in changed_paths if Path(p).stem}
-    changed_idents: set[str] = set()
-    for p in changed_paths:
+    changed_paths = {cf.file_path for cf in extraction.changed_files}
+    changed_parent_dirs: set[str] = set()
+    changed_dir_tokens: set[str] = set()
+    meaningful_stems: set[str] = set()
+    meaningful_stem_norms: set[str] = set()
+    context_stems: set[str] = set()
+    changed_word_tokens: set[str] = set()
+    diff_symbols: set[str] = set()
+    diff_idents: set[str] = set()
+    changed_families: set[str] = set()
+    caller_stems: set[str] = set()
+    caller_stem_norms: set[str] = set()
+
+    for cf in extraction.changed_files:
+        p = cf.file_path
+        fam = get_language_family(p)
+        if fam:
+            changed_families.add(fam)
+        p_obj = Path(p)
+        parent_str = p_obj.parent.as_posix()
+        if parent_str and parent_str != ".":
+            changed_parent_dirs.add(parent_str)
+        for part in p_obj.parent.parts:
+            low_part = part.lower()
+            if len(low_part) >= 3 and low_part not in _GENERIC_DIR_PARTS:
+                changed_dir_tokens.add(low_part)
+                changed_word_tokens.update(_split_words(part))
+
+        stem_clean = p_obj.stem.lstrip("_")
+        stem_clean_low = stem_clean.lower()
+        if stem_clean_low and stem_clean_low not in _GENERIC_STEMS and len(stem_clean_low) >= 3:
+            meaningful_stems.add(p_obj.stem)
+            meaningful_stems.add(stem_clean)
+            meaningful_stem_norms.add(_norm_alnum(stem_clean))
+            changed_word_tokens.update(_split_words(stem_clean))
+        else:
+            # For generic filenames (`mod.rs`, `base.ts`, `utils.py`), lean on enclosing directory context
+            for part in reversed(p_obj.parent.parts):
+                low_part = part.lstrip("_").lower()
+                if len(low_part) >= 3 and low_part not in _GENERIC_DIR_PARTS and low_part not in _GENERIC_STEMS:
+                    context_stems.add(low_part)
+                    if len(low_part) >= 5 and low_part.endswith("s") and not low_part.endswith("ss"):
+                        context_stems.add(low_part[:-1])
+                    if len(context_stems) >= 4:
+                        break
+
         blob = extraction.target_blobs.get(p) or extraction.base_blobs.get(p) or ""
-        for tok in _IDENT_RE.findall(blob):
-            if len(tok) >= 4:
-                changed_idents.add(tok)
+        syms_p, idents_p = _extract_diff_symbols_and_idents(cf.bounded_diff or "", blob)
+        diff_symbols.update(syms_p)
+        diff_idents.update(idents_p)
+
+    # Compute structural callers automatically on standalone calls for bounded PR diffs
+    if _structural is None and extraction.changed_files and len(extraction.changed_files) <= 40:
+        try:
+            from athena.ast_analyzer import run_structural_code_analysis
+
+            _structural = run_structural_code_analysis(extraction)
+        except Exception:
+            _structural = None
+
+    # Pull concrete structural breaking symbols and 1-hop caller file stems when available
+    if _structural is not None:
+        for fnd in getattr(_structural, "deterministic_breaking_findings", []) or []:
+            sym = getattr(fnd, "affected_symbol", None) or ""
+            short = sym.split("#", 1)[0].split(".")[-1].split("::")[-1]
+            if len(short) >= 3 and short.lower() not in _GENERIC_STOPWORDS:
+                diff_symbols.add(short)
+            for caller in getattr(fnd, "affected_callers", []) or []:
+                cfile = getattr(caller, "caller_file", "") or ""
+                if cfile and cfile not in changed_paths:
+                    cstem = Path(cfile).stem.lstrip("_")
+                    if cstem.lower() not in _GENERIC_STEMS and len(cstem) >= 3:
+                        caller_stems.add(cstem)
+                        caller_stem_norms.add(_norm_alnum(cstem))
 
     all_files = _collect_tracked_source_files(repo_root)
     test_files = [
         f
         for f in all_files
-        if _is_test_or_utility_path(f.relative_to(repo_root).as_posix())
+        if _is_test_file_for_selection(f.relative_to(repo_root).as_posix())
     ]
 
-    selected: list[dict[str, Any]] = []
+    raw_candidates: list[dict[str, Any]] = []
+    token_df: Counter[str] = Counter()
+
     for tf in test_files:
         rel = tf.relative_to(repo_root).as_posix()
         try:
@@ -63,22 +501,131 @@ def predict_affected_tests(
         if len(raw) > MAX_SOURCE_BLOB_BYTES:
             continue
         text = raw.decode("utf-8", errors="replace")
-        if rel in changed_paths:
-            selected.append({"test_file": rel, "reason": "test_file_modified", "is_e2e": any(m in rel.lower() for m in _E2E_MARKERS)})
+        file_tokens = set(_IDENT_RE.findall(text))
+        is_mod = rel in changed_paths
+
+        t_parent = Path(rel).parent.as_posix()
+        test_stem_raw, test_stem_norm, test_words = _test_stem_variants(rel)
+        is_same_dir_sibling = (
+            t_parent in changed_parent_dirs
+            and bool(meaningful_stem_norms)
+            and any(sn and sn in test_stem_norm for sn in meaningful_stem_norms)
+        )
+
+        same_fam = bool(get_language_family(rel) in changed_families) if changed_families else False
+        filename_stem_hits = [
+            sn
+            for sn in meaningful_stem_norms
+            if (len(sn) >= 4 and (sn == test_stem_norm or sn in test_stem_norm))
+            or (same_fam and len(sn) >= 3 and (sn == test_stem_norm or test_stem_norm.endswith(sn)))
+        ]
+        caller_fn_hits = [
+            sn
+            for sn in caller_stem_norms
+            if (len(sn) >= 4 and (sn == test_stem_norm or sn in test_stem_norm))
+            or (same_fam and len(sn) >= 3 and (sn == test_stem_norm or test_stem_norm.endswith(sn)))
+        ]
+        context_fn_hits = [
+            cs
+            for cs in context_stems
+            if cs == test_stem_norm or cs in test_words or (len(cs) >= 4 and cs in test_stem_raw)
+        ]
+
+        matched_stems = sorted(
+            s
+            for s in meaningful_stems
+            if len(s) >= 3
+            and (
+                s in file_tokens
+                or f"/{s}" in text
+                or f".{s}" in text
+                or f"import {s}" in text
+            )
+        )
+        matched_caller_stems = sorted(
+            s for s in caller_stems if len(s) >= 4 and (s in file_tokens or f"/{s}" in text or f".{s}" in text)
+        )
+        matched_syms = sorted(diff_symbols & file_tokens)
+        matched_idents = sorted(diff_idents & file_tokens)
+
+        if not (
+            is_mod
+            or is_same_dir_sibling
+            or filename_stem_hits
+            or caller_fn_hits
+            or context_fn_hits
+            or matched_stems
+            or matched_caller_stems
+            or matched_syms
+            or matched_idents
+        ):
             continue
 
-        matched_stems = sorted(s for s in changed_stems if len(s) >= 3 and s in text)
-        matched_syms = sorted(s for s in changed_idents if s in text)[:5]
-        if matched_stems or matched_syms:
-            selected.append(
-                {
-                    "test_file": rel,
-                    "reason": "references_changed_module_or_symbol",
-                    "matched_modules": matched_stems[:5],
-                    "matched_symbols": matched_syms,
-                    "is_e2e": any(m in rel.lower() for m in _E2E_MARKERS),
-                }
-            )
+        for tok in matched_syms:
+            token_df[tok] += 1
+        for tok in matched_idents:
+            token_df[tok] += 1
+
+        rel_low = rel.lower()
+        t_dir_parts = {pt.lower() for pt in Path(rel).parent.parts if len(pt) >= 3 and pt.lower() not in _GENERIC_DIR_PARTS}
+        raw_candidates.append(
+            {
+                "rel": rel,
+                "is_mod": is_mod,
+                "is_e2e": any(m in rel_low for m in _E2E_MARKERS),
+                "is_bench_util": ("benchmark" in rel_low or "stress" in rel_low or rel_low.endswith("conftest.py")),
+                "same_family": same_fam,
+                "is_same_dir_sibling": is_same_dir_sibling,
+                "filename_stem_hits": filename_stem_hits,
+                "caller_fn_hits": caller_fn_hits,
+                "context_fn_hits": context_fn_hits,
+                "matched_stems": matched_stems,
+                "matched_caller_stems": matched_caller_stems,
+                "matched_syms": matched_syms,
+                "matched_idents": matched_idents,
+                "shared_dir_count": len(t_dir_parts & changed_dir_tokens),
+                "shared_word_count": len(test_words & changed_word_tokens),
+            }
+        )
+
+    scored: list[tuple[float, str, dict[str, Any]]] = []
+    for c in raw_candidates:
+        score = 0.0
+        if c["is_mod"]:
+            score += 1000.0
+        if c["is_same_dir_sibling"]:
+            score += 350.0
+        score += min(350.0, 220.0 * len(c["filename_stem_hits"]))
+        score += min(220.0, 140.0 * len(c["caller_fn_hits"]))
+        score += min(240.0, 120.0 * len(c["context_fn_hits"]))
+        sym_score = sum(min(90.0, 90.0 / (1.0 + math.log1p(token_df[s]))) for s in c["matched_syms"])
+        score += min(270.0, sym_score)
+        score += min(195.0, 65.0 * len(c["matched_stems"]))
+        score += min(120.0, 45.0 * len(c["matched_caller_stems"]))
+        ident_score = sum(min(50.0, 50.0 / (1.0 + math.log1p(token_df[t]))) for t in c["matched_idents"])
+        score += min(180.0, ident_score)
+        score += min(140.0, 35.0 * c["shared_dir_count"])
+        score += min(100.0, 25.0 * c["shared_word_count"])
+        if c["same_family"]:
+            score += 20.0
+        if c["is_bench_util"] and not c["is_mod"]:
+            score -= 35.0
+
+        mod_list = sorted(set([*c["matched_stems"], *c["matched_caller_stems"]]))[:5]
+        sym_list = sorted(set([*c["matched_syms"], *c["matched_idents"]]))[:5]
+        item = {
+            "test_file": c["rel"],
+            "reason": "test_file_modified" if c["is_mod"] else "references_changed_module_or_symbol",
+            "is_e2e": c["is_e2e"],
+            "relevance_score": round(score, 2),
+        }
+        if not c["is_mod"]:
+            item["matched_modules"] = mod_list
+            item["matched_symbols"] = sym_list
+        scored.append((score, c["rel"], item))
+
+    scored.sort(key=lambda row: (-row[0], row[1]))
+    selected = [row[2] for row in scored]
 
     paged_selected, total_matched, effective_limit, has_more = paginate_items(
         selected,

@@ -336,6 +336,51 @@ def normalize_whitespace(text: str) -> str:
     return " ".join(text.split())
 
 
+def _strip_c_comments(text: str) -> str:
+    """Strip C-style `// ...` and `/* ... */` comments outside quoted literals."""
+    if "//" not in text and "/*" not in text:
+        return text
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_quote: str | None = None
+    escaped = False
+    while i < n:
+        ch = text[i]
+        if in_quote is not None:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch in ('"', "'", "`"):
+            in_quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i + 2)
+            if nl == -1:
+                break
+            out.append("\n")
+            i = nl + 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end_blk = text.find("*/", i + 2)
+            if end_blk == -1:
+                break
+            out.append(" ")
+            i = end_blk + 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def split_top_level_comma(text: str) -> list[str]:
     """Split a comma-separated parameter/argument list while respecting nested brackets and strings."""
     cleaned = text.strip()
@@ -435,7 +480,7 @@ def resolve_visibility_from_modifiers(
     if "private" in low_mods:
         # C# `private protected` is still inaccessible outside assembly/class hierarchy
         return "internal" if "protected" in low_mods else "private"
-    if "protected" in low_mods:
+    if "package" in low_mods or "protected" in low_mods:
         return "protected"
     if "internal" in low_mods or "fileprivate" in low_mods or "file" in low_mods:
         return "internal"
@@ -677,7 +722,8 @@ def extract_param_info_from_text(param_text: str, family: str) -> tuple[str, str
 
 def _parse_params_from_raw(raw_params: str, family: str) -> tuple[list[str], list[str], int]:
     """Parse raw parameter-list string into (param_items, normalized_types, required_count)."""
-    raw_items = split_top_level_comma(raw_params)
+    cleaned_raw = _strip_c_comments(raw_params) if family != "ruby" else raw_params
+    raw_items = split_top_level_comma(cleaned_raw)
     params: list[str] = []
     norm_types: list[str] = []
     req_count = 0
@@ -961,6 +1007,49 @@ def _walk_ts_js(root: Any, src_bytes: bytes, file_path: str, syms: dict[str, Par
                             return_type=ret_txt,
                             signature_str=sig,
                             has_export=is_exp,
+                        ),
+                    )
+            return
+
+        if ntype == "assignment_expression" and owner is None:
+            lhs = node.child_by_field_name("left")
+            rhs = node.child_by_field_name("right")
+            if lhs is not None and lhs.type == "member_expression" and rhs is not None and rhs.type in ("function_expression", "arrow_function"):
+                obj_txt = normalize_whitespace(_node_text(lhs.child_by_field_name("object"), src_bytes))
+                prop_txt = _node_text(lhs.child_by_field_name("property"), src_bytes).strip()
+                if obj_txt in ("exports", "module.exports") and prop_txt and prop_txt not in _JS_SKIP_NAMES and not prop_txt.startswith("_"):
+                    params_node = rhs.child_by_field_name("parameters")
+                    if params_node is not None:
+                        raw_p = _node_text(params_node, src_bytes).strip()
+                        if raw_p.startswith("(") and raw_p.endswith(")"):
+                            raw_p = raw_p[1:-1]
+                    else:
+                        single = rhs.child_by_field_name("parameter")
+                        raw_p = _node_text(single, src_bytes).strip()
+                    clean_p = normalize_whitespace(_strip_c_comments(raw_p))
+                    ret_node = rhs.child_by_field_name("return_type")
+                    ret_txt = normalize_whitespace(_node_text(ret_node, src_bytes)).lstrip(": ").strip() or None
+                    params, ntypes, req = _parse_params_from_raw(clean_p, "ts_js")
+                    sig = f"export const {prop_txt} = ({clean_p})" + (f": {ret_txt}" if ret_txt else "") + " =>"
+                    _store_symbol(
+                        syms,
+                        _make_symbol(
+                            qualified_name=prop_txt,
+                            short_name=prop_txt,
+                            owner_type=None,
+                            symbol_kind="function",
+                            start_line=node.start_point[0] + 1,
+                            end_line=node.end_point[0] + 1,
+                            family="ts_js",
+                            file_path=file_path,
+                            visibility="public",
+                            modifiers=frozenset({"export"}),
+                            params=params,
+                            norm_types=ntypes,
+                            req_count=req,
+                            return_type=ret_txt,
+                            signature_str=sig,
+                            has_export=True,
                         ),
                     )
             return
@@ -1374,6 +1463,45 @@ def _walk_c_cpp(root: Any, src_bytes: bytes, file_path: str, syms: dict[str, Par
     _visit(root, None, "public", False)
 
 
+_SKIP_MOD_CST_TYPES = frozenset(
+    {
+        "annotation",
+        "marker_annotation",
+        "single_annotation",
+        "file_annotation",
+        "attribute_list",
+        "line_comment",
+        "block_comment",
+        "comment",
+        "multiline_comment",
+    }
+)
+_JVM_MODIFIER_KEYWORDS = frozenset(
+    MODIFIER_TOKENS
+    | {
+        "transient",
+        "volatile",
+        "data",
+        "companion",
+        "inner",
+        "enum",
+        "record",
+        "const",
+        "lateinit",
+        "vararg",
+        "noinline",
+        "crossinline",
+        "reified",
+        "implicit",
+        "lazy",
+        "case",
+        "given",
+        "using",
+        "erased",
+    }
+)
+
+
 def _walk_csharp_java_kotlin_scala(
     root: Any,
     src_bytes: bytes,
@@ -1381,17 +1509,50 @@ def _walk_csharp_java_kotlin_scala(
     family: str,
     syms: dict[str, ParsedMultiLangSymbol],
 ) -> None:
+    def _extract_clean_mod_tokens(mod_node: Any, out: list[str]) -> None:
+        if mod_node.type in _SKIP_MOD_CST_TYPES:
+            return
+        if family == "scala" and mod_node.type == "access_modifier":
+            acc_txt = normalize_whitespace(_node_text(mod_node, src_bytes)).lower()
+            # `private[pkg]` (unlike `private[this]`) is callable across package files
+            if acc_txt.startswith("private") and "[" in acc_txt and "[this]" not in acc_txt:
+                out.append("package")
+                return
+        if not mod_node.children:
+            tok = normalize_whitespace(_node_text(mod_node, src_bytes)).lower()
+            if tok in _JVM_MODIFIER_KEYWORDS:
+                out.append(tok)
+            return
+        for sub in mod_node.children:
+            if sub.type in _SKIP_MOD_CST_TYPES:
+                continue
+            if sub.children or sub.type == "access_modifier":
+                _extract_clean_mod_tokens(sub, out)
+            else:
+                tok = normalize_whitespace(_node_text(sub, src_bytes)).lower()
+                if tok in _JVM_MODIFIER_KEYWORDS:
+                    out.append(tok)
+
     def _collect_mods(node: Any) -> frozenset[str]:
         mods: list[str] = []
         for ch in node.children:
-            if ch.type in ("modifier", "modifiers", "visibility_modifier"):
-                for tok in normalize_whitespace(_node_text(ch, src_bytes)).split():
-                    mods.append(tok.lower())
+            if ch.type in (
+                "modifier",
+                "modifiers",
+                "visibility_modifier",
+                "function_modifier",
+                "inheritance_modifier",
+                "member_modifier",
+                "class_modifier",
+                "parameter_modifier",
+                "property_modifier",
+            ):
+                _extract_clean_mod_tokens(ch, mods)
         return frozenset(mods)
 
     default_vis = "public" if family in ("kotlin", "scala") else "internal"
 
-    def _visit(node: Any, owner: str | None, owner_vis: str = "public") -> None:
+    def _visit(node: Any, owner: str | None, owner_vis: str = "public", owner_is_interface: bool = False) -> None:
         ntype = node.type
         if ntype in ("object_creation_expression", "object_literal"):
             return
@@ -1421,18 +1582,19 @@ def _walk_csharp_java_kotlin_scala(
                     if (owner_vis in ("private", "internal") and vis in ("public", "protected"))
                     else vis
                 )
+                is_iface = "interface" in ntype
                 if "enum" in ntype or "enum" in mods:
                     skind, kw = "enum", "enum"
-                elif "interface" in ntype or "trait" in ntype:
-                    skind, kw = "interface", "interface" if "interface" in ntype else "trait"
+                elif is_iface or "trait" in ntype:
+                    skind, kw = "interface", "interface" if is_iface else "trait"
                 else:
                     skind, kw = "class", "class"
                 _store_symbol(
                     syms,
                     _make_symbol(
-                        qualified_name=name,
+                        qualified_name=f"{owner}.{name}" if owner else name,
                         short_name=name,
-                        owner_type=None,
+                        owner_type=owner,
                         symbol_kind=skind,
                         start_line=node.start_point[0] + 1,
                         end_line=node.end_point[0] + 1,
@@ -1450,12 +1612,12 @@ def _walk_csharp_java_kotlin_scala(
                 body = node.child_by_field_name("body")
                 if body is None:
                     for ch in node.children:
-                        if ch.type in ("class_body", "declaration_list", "template_body", "enum_class_body"):
+                        if ch.type in ("class_body", "interface_body", "declaration_list", "template_body", "enum_class_body"):
                             body = ch
                             break
                 if body is not None:
                     for ch in body.children:
-                        _visit(ch, name, eff_vis)
+                        _visit(ch, name, eff_vis, is_iface)
                 return
 
         if ntype in ("method_declaration", "function_declaration", "function_definition"):
@@ -1469,7 +1631,8 @@ def _walk_csharp_java_kotlin_scala(
             if not name or name in _CPP_SKIP_NAMES:
                 return
             mods = _collect_mods(node)
-            vis = resolve_visibility_from_modifiers(mods, default_visibility=default_vis)
+            member_default_vis = "public" if (owner_is_interface and family in ("java", "csharp")) else default_vis
+            vis = resolve_visibility_from_modifiers(mods, default_visibility=member_default_vis)
             eff_vis = (
                 owner_vis
                 if (owner_vis in ("private", "internal") and vis in ("public", "protected"))
@@ -1485,7 +1648,8 @@ def _walk_csharp_java_kotlin_scala(
             raw_p = _node_text(params_node, src_bytes).strip()
             if raw_p.startswith("(") and raw_p.endswith(")"):
                 raw_p = raw_p[1:-1]
-            params, ntypes, req = _parse_params_from_raw(raw_p, family)
+            clean_p = normalize_whitespace(_strip_c_comments(raw_p))
+            params, ntypes, req = _parse_params_from_raw(clean_p, family)
 
             ret_node = (
                 node.child_by_field_name("returns")
@@ -1509,7 +1673,7 @@ def _walk_csharp_java_kotlin_scala(
             prefix_mods = f"{sorted_mods} " if sorted_mods else ""
             ret_part = f"{ret_txt} " if ret_txt and family in ("csharp", "java") else ""
             ret_suffix = f": {ret_txt}" if ret_txt and family in ("kotlin", "scala") else ""
-            sig = f"{prefix_mods}{ret_part}{name}({normalize_whitespace(raw_p)}){ret_suffix}".strip()
+            sig = f"{prefix_mods}{ret_part}{name}({clean_p}){ret_suffix}".strip()
 
             _store_symbol(
                 syms,
@@ -1536,9 +1700,9 @@ def _walk_csharp_java_kotlin_scala(
 
         for ch in node.children:
             if ch.is_named:
-                _visit(ch, owner, owner_vis)
+                _visit(ch, owner, owner_vis, owner_is_interface)
 
-    _visit(root, None, "public")
+    _visit(root, None, "public", False)
 
 
 def _walk_ruby_php_swift(
@@ -1811,6 +1975,7 @@ _CALL_NODE_TYPES = frozenset(
         "call",
         "new_expression",
         "object_creation_expression",
+        "instance_expression",
     }
 )
 
@@ -1840,10 +2005,20 @@ def _extract_receiver_and_callee(call_node: Any, src_bytes: bytes) -> tuple[str 
         recv = _last_ident_from_expr(_node_text(recv_n, src_bytes)) if recv_n else None
         return callee, recv
 
-    if ntype in ("object_creation_expression", "new_expression"):
+    if ntype in ("object_creation_expression", "new_expression", "instance_expression"):
         tp_n = call_node.child_by_field_name("type") or call_node.child_by_field_name("constructor")
+        if tp_n is None:
+            for ch in call_node.children:
+                if ch.is_named and ch.type in ("generic_type", "stable_type_identifier", "type_identifier", "scoped_type_identifier"):
+                    tp_n = ch
+                    break
         txt = normalize_whitespace(_node_text(tp_n, src_bytes)) if tp_n else ""
-        return _last_ident_from_expr(txt), None
+        txt_no_gen = re.sub(r"[\[<].*$", "", txt).strip()
+        for sep in ("::", "."):
+            if sep in txt_no_gen:
+                lhs, rhs = txt_no_gen.rsplit(sep, 1)
+                return _last_ident_from_expr(rhs), _last_ident_from_expr(lhs)
+        return _last_ident_from_expr(txt_no_gen), None
 
     # Generic `call_expression` / `invocation_expression` / `function_call_expression` / `scoped_call_expression`
     fn_n = (
@@ -2013,8 +2188,13 @@ def _find_callee_leaf_span(call_node: Any, src_bytes: bytes, callee: str) -> tup
         candidate_root = call_node.child_by_field_name("name")
     elif ntype == "call":
         candidate_root = call_node.child_by_field_name("method") or call_node.child_by_field_name("function")
-    elif ntype in ("object_creation_expression", "new_expression"):
+    elif ntype in ("object_creation_expression", "new_expression", "instance_expression"):
         candidate_root = call_node.child_by_field_name("type") or call_node.child_by_field_name("constructor")
+        if candidate_root is None:
+            for ch in call_node.children:
+                if ch.is_named and ch.type in ("generic_type", "stable_type_identifier", "type_identifier", "scoped_type_identifier"):
+                    candidate_root = ch
+                    break
     else:
         candidate_root = (
             call_node.child_by_field_name("function")

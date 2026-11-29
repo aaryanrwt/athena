@@ -50,7 +50,12 @@ from athena.security import AthenaValidationError, redact_model, redact_secrets,
 from athena.test_selector import predict_affected_tests
 from athena.token_ledger import read_gain_report
 from athena.treesitter_parser import get_treesitter_status
-from athena.verify_fix import detect_available_toolchains, run_closed_loop_repair, verify_fix_state
+from athena.verify_fix import (
+    detect_available_toolchains,
+    plan_verification_commands,
+    run_closed_loop_repair,
+    verify_fix_state,
+)
 
 VALID_TOOLSETS: tuple[str, ...] = (
     "git",
@@ -187,13 +192,10 @@ def get_rust_acceleration_status() -> dict[str, Any]:
 
 
 _MCP_INSTRUCTIONS = (
-    f"Athena v{__version__} is an offline-capable, local-first multi-language Git intelligence, AST change analysis, "
-    "codemod remediation, and closed-loop Athena + AI verification MCP server. "
-    "Athena is created and maintained by Aaryan Rawat. "
-    "All core operations (Git diff inspection, Python AST analysis, 14-language Tree-sitter signature diffing, "
-    "caller blast-radius scanning, doc drift detection, mechanical codemods, bounded AI repair task extraction, "
-    "closed-loop compiler/test verification, release notes, resources, and workflow prompts) work deterministically offline. "
-    "Optional AI repair supports Claude Code, Codex, Ollama, Hermes, Pi, Cursor, OpenAI-compatible, Anthropic, or zero-key MCP handoff."
+    f"Athena v{__version__} is an offline-capable, local-first 14-language Git intelligence, AST change analysis, "
+    "deterministic remediation, and closed-loop Athena + AI verification server. Athena is created and maintained by Aaryan Rawat. "
+    "Use `prepare_ai_repair_tasks` + native editing + fail-closed `verify_fix` for MCP control-plane repair, or "
+    "`run_ai_repair` for closed-loop execution with Ollama, Claude Code, Codex, Hermes, Pi, Cursor, HTTP APIs, or `handoff`."
 )
 
 
@@ -699,7 +701,7 @@ def prepare_ai_repair_tasks_tool(
     base_ref: str = "AUTO",
     target_ref: str = "HEAD",
     max_tasks: int = 10,
-    context_radius: int = 10,
+    context_radius: int = 15,
     include_low_confidence: bool = False,
 ) -> dict[str, Any]:
     """Extract bounded, secret-redacted caller slices and repair tasks for AI agents."""
@@ -722,12 +724,16 @@ def prepare_ai_repair_tasks_tool(
             target_ref=extraction.resolved_target_sha,
             apply=False,
             include_low_confidence=bool(include_low_confidence),
+            _extraction=extraction,
+            _structural=structural,
         )
         tests_rep = predict_affected_tests(
             repo_root,
             base_ref=extraction.resolved_base_sha,
             target_ref=extraction.resolved_target_sha,
             limit=20,
+            _extraction=extraction,
+            _structural=structural,
         )
         affected_list = [str(item["test_file"]) for item in tests_rep.get("selected_tests", [])]
         tasks = build_ai_repair_tasks(
@@ -740,14 +746,35 @@ def prepare_ai_repair_tasks_tool(
             include_low_confidence=bool(include_low_confidence),
             affected_tests=affected_list,
         )
+        candidate_files = list(
+            dict.fromkeys(
+                [cf.file_path for cf in extraction.changed_files]
+                + [
+                    c.caller_file
+                    for f in structural.deterministic_breaking_findings
+                    if (bool(include_low_confidence) or f.confidence != "low")
+                    for c in f.affected_callers
+                ]
+            )
+        )
+        recommended_cmds = plan_verification_commands(repo_root, candidate_files, affected_list)
         return redact_sensitive_data(
             {
                 "status": "ok",
                 "repo_path": str(repo_root),
                 "base_ref": extraction.base_ref,
                 "target_ref": extraction.target_ref,
+                "recommended_workflow": "mcp_agent_control_loop",
                 "mechanical_safe_patches": mech_plan.safe_patches_count,
                 "total_tasks": len(tasks),
+                "affected_tests": affected_list,
+                "toolchains": detect_available_toolchains(repo_root),
+                "recommended_verification_commands": recommended_cmds,
+                "control_loop_guidance": (
+                    "1. Review `tasks` (and optional `generate_fix_plan` diffs). "
+                    "2. Edit ONLY files in each task's `allowed_files` using your native multi-file editor. "
+                    "3. Call `verify_fix(repo_path, base_ref, target_ref='WORKING_TREE')` until `verification_status == 'verified_pass'` and `verified_ok == true`."
+                ),
                 "available_providers": [p.model_dump(mode="json") for p in discover_ai_providers()],
                 "tasks": [t.model_dump(mode="json") for t in tasks],
             }
@@ -1038,10 +1065,10 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "title": "Prepare Bounded AI Repair Tasks",
         "category": "analysis",
         "tier": "hot",
-        "summary": "Extract bounded caller slices for semantic AI repair.",
+        "summary": "Extract bounded caller slices, ranked tests & targeted check commands.",
         "description": (
-            "Extract minimal, secret-redacted repair tasks containing old/new signatures, allowed_files, +-10-line caller slices, "
-            "and affected tests for any AI agent (Claude Code, Cursor, Codex, Hermes, Pi, Ollama) without dumping full files."
+            "Extract bounded +-15-line caller slices with file imports, allowed_files, ranked affected tests across 14 languages, "
+            "available toolchains, and targeted verification commands for native editor or agent repair."
         ),
         "annotations": _READ_ONLY_LOCAL,
         "fn": prepare_ai_repair_tasks_tool,
@@ -1051,10 +1078,11 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "title": "Verify Fix with Compiler, Tests & AST",
         "category": "testing",
         "tier": "hot",
-        "summary": "Verify 0 broken callers, typechecks, and affected tests.",
+        "summary": "Fail-closed 14-language compiler, impacted test, and AST verification.",
         "description": (
-            "Re-run Athena's AST breaking check alongside real local compiler/typecheck gates (py_compile, mypy, pyright, "
-            "go vet, cargo check, tsc, dotnet build) and impacted test execution."
+            "Fail-closed verification gate: re-runs Athena's AST breaking check alongside targeted compilers/syntax checks "
+            "(py_compile, mypy, pyright, go vet, cargo check, tsc, node --check, dotnet build, javac, kotlinc, swift, scalac, php -l, ruby -c, clang++/g++) "
+            "and impacted tests. Reports explicit `verification_status` (`verified_pass`, `verified_fail`, `unverified_missing_toolchain`, `unverified_no_checks`)."
         ),
         "annotations": _READ_ONLY_LOCAL,
         "fn": verify_fix_tool,
@@ -1064,10 +1092,10 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "title": "Run Closed-Loop Athena + AI Repair",
         "category": "analysis",
         "tier": "cold",
-        "summary": "Closed-loop codemod + AI repair + verify-fix + rollback.",
+        "summary": "Closed-loop codemod + AI repair (Ollama, Claude Code, Codex, handoff) + verify-fix.",
         "description": (
-            "Apply deterministic mechanical codemods, invoke an AI provider (Ollama, Claude Code, Codex, Hermes, Pi, Cursor, "
-            "OpenAI-compatible, Anthropic, or MCP handoff) for remaining semantic breaks, and run verify_fix with rollback on failure."
+            "Apply deterministic codemods, invoke a configured AI provider (Ollama, Claude Code, Codex, Hermes, Pi, Cursor, HTTP APIs, "
+            "or MCP `handoff`) for semantic breaks, and run fail-closed `verify_fix` with raw-byte rollback on failure."
         ),
         "annotations": _WRITE_CAPABLE_LLM,
         "fn": run_ai_repair_tool,
@@ -1309,11 +1337,11 @@ def _register_prompts(server: MCPServer) -> None:
         target_ref: str = "HEAD",
     ) -> str:
         return (
-            f"Remediate and verify all breaking changes in `{repo_path}` (`{base_ref}..{target_ref}`):\n"
-            "1. Call `generate_fix_plan(repo_path, base_ref, target_ref, apply=True)` to apply deterministic multi-language codemods.\n"
-            "2. Call `prepare_ai_repair_tasks(repo_path, base_ref, target_ref)` to inspect remaining semantic breaks via bounded +-10-line caller slices.\n"
-            "3. Edit ONLY files inside each task's `allowed_files`, updating callers/tests cleanly for the new contract.\n"
-            "4. Run `verify_fix(repo_path, base_ref, target_ref='WORKING_TREE')` iteratively until `verified_ok=true` (0 broken callers, typecheck + tests green)."
+            f"Catch, fix, and repair all breaking changes in `{repo_path}` (`{base_ref}..{target_ref}`):\n"
+            "1. Call `prepare_ai_repair_tasks(repo_path, base_ref, target_ref)` to inspect broken callers, bounded +-15-line slices with imports, ranked affected tests, and targeted verification commands.\n"
+            "2. Preview or apply unambiguous mechanical diffs with `generate_fix_plan(repo_path, base_ref, target_ref, apply=False|True)`.\n"
+            "3. Edit ONLY files inside each task's `allowed_files` using your native multi-file editor (or invoke `run_ai_repair` with Ollama/Claude Code/Codex).\n"
+            "4. Run `verify_fix(repo_path, base_ref, target_ref='WORKING_TREE')` iteratively until `verification_status == 'verified_pass'` and `verified_ok == true` (0 broken callers, targeted compiler + tests green)."
         )
 
 

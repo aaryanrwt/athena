@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 
 from athena import __version__
-from athena.agent_installer import SUPPORTED_AGENTS, install_agent_integration
 from athena.cli import main as cli_main
 from athena.debt_tracker import scan_shortcut_debt
 from athena.evidence_store import (
@@ -178,50 +177,6 @@ def test_repo_map_and_shortcut_debt(polyglot_repo: Path) -> None:
     assert by_sym["dispatch_action"].has_upgrade_trigger is False
 
 
-def test_transactional_agent_installer_and_session_hooks(tmp_path: Path) -> None:
-    workspace = tmp_path / "agent_ws"
-    workspace.mkdir()
-
-    for agent in SUPPORTED_AGENTS:
-        dry = install_agent_integration(workspace, agent, dry_run=True)
-        assert dry["status"] == "ok" and dry["dry_run"] is True and len(dry["plan"]) >= 1
-
-        res = install_agent_integration(workspace, agent, dry_run=False)
-        assert res["status"] == "ok" and len(res["written"]) >= 1
-        for p in res["written"]:
-            assert Path(p).is_file()
-
-    # Overwrite creates SHA-256 backup
-    res2 = install_agent_integration(workspace, "hermes", dry_run=False)
-    assert len(res2["backups"]) >= 1
-    assert all(Path(b).is_file() for b in res2["backups"])
-
-    # Verify claude-code hook handles UTF-8 stdin and isolates session_id state
-    import os
-    hook_path = workspace / ".claude" / "hooks" / "athena_hook.py"
-    hook_env = {**os.environ, "TEMP": str(tmp_path), "TMPDIR": str(tmp_path)}
-    p1 = subprocess.run(
-        [sys.executable, str(hook_path), "PreToolUse"],
-        input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Grep", "session_id": "sess-alpha-utf8-✓"}).encode("utf-8"),
-        env=hook_env,
-        capture_output=True,
-        check=False,
-    )
-    assert p1.returncode == 0
-    assert "query_code_graph" in p1.stdout.decode("utf-8")
-
-    # Different session_id still gets its own first-time nudge (no cross-session race!)
-    p2 = subprocess.run(
-        [sys.executable, str(hook_path), "PreToolUse"],
-        input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Grep", "session_id": "sess-beta"}).encode("utf-8"),
-        env=hook_env,
-        capture_output=True,
-        check=False,
-    )
-    assert p2.returncode == 0
-    assert "query_code_graph" in p2.stdout.decode("utf-8")
-
-
 def test_mcp_v13_tools_and_cli_commands(polyglot_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     def _extract(res: Any) -> dict[str, Any]:
         if isinstance(res, dict):
@@ -276,4 +231,3 @@ def test_mcp_v13_tools_and_cli_commands(polyglot_repo: Path, capsys: pytest.Capt
     assert "src/core" in captured
     assert cli_main(["debt", str(polyglot_repo)]) == 0
     assert cli_main(["graph", str(polyglot_repo), "--god-nodes"]) == 0
-    assert cli_main(["install", "--agent", "openclaw", "--target", str(polyglot_repo), "--dry-run"]) == 0

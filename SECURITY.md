@@ -6,6 +6,7 @@ The following versions of **Athena (`athena-mcp`)** are currently supported with
 
 | Version | Supported          |
 | ------- | ------------------ |
+| `1.4.x` | :white_check_mark: |
 | `1.3.x` | :white_check_mark: |
 | `1.2.x` | :white_check_mark: |
 | `1.1.x` | :white_check_mark: |
@@ -27,13 +28,14 @@ Athena is designed as a **local-first** MCP server and CLI. Analysis tools are r
 - **Failure-Path Redaction**: MCP and Ollama error details redact provider tokens, authorization values, and credentials embedded in service URLs before serialization.
 - **Safe Explicit Writes & Evidence Persistence**: Release output rejects Git metadata paths, uses exclusive creation by default, and uses atomic replacement for approved overwrites. `EvidenceStore` (`v1.3.2+`) validates strict canonical IDs (`^ev_[0-9a-f]{64}$`) and confines atomic JSON persistence to `~/.athena/evidence` or `$ATHENA_EVIDENCE_DIR` (preventing path traversal and symlinks).
 - **Loopback-Guarded HTTP MCP Transport (`v1.3.2+`)**: `athena mcp --transport streamable-http` restricts binding to loopback hosts (`127.0.0.1`, `localhost`, `::1`) by default and rejects non-loopback hosts with `REMOTE_BIND_BLOCKED` unless `--allow-remote` is explicitly passed.
+- **Scoped Repair Guardrails, Fail-Closed Verification & Byte-Exact Rollback (`v1.4.0+`)**: `athena fix --apply` restricts edits to non-overlapping `safe` codemods (`caller_update`, literal `none_guard`, `recursion_fix`, `docstring_sync`). When `athena repair --apply` is explicitly enabled, AI proposals are jailed to `allowed_files`, validated against Python `ast.parse` syntax checks and `assert False` test-cheat rules, bounded by process-group timeout cleanup, fail-closed via `verify-fix` (never reporting `verified_pass` on missing compilers/runners), and rolled back bit-for-bit from raw file-byte snapshots on any failure.
 - **Hardened CI Supply Chain**: GitHub Actions are pinned to reviewed commit SHAs. CI audits installed dependencies, builds a wheel, and publishes a CycloneDX SBOM with the package artifacts.
 
 ## Residual Security Boundaries
 
 - Athena is a static analyzer, so it cannot prove the runtime behavior of analyzed code or resolve every reflective/dynamic call. Reports expose coverage and confidence instead of treating those gaps as verified-safe behavior.
 - Atomic output replacement prevents hard-link mutation and the ordinary validation/write race. Athena cannot fully defend against another hostile process that already has permission to rename or replace parent directories during the write; callers should analyze repositories owned by the same trusted user.
-- Enabling Ollama sends bounded, redacted repository context to the configured Ollama endpoint. Operators are responsible for trusting that endpoint and its host.
+- Enabling Ollama or an external AI repair provider (`openai-compat`, `anthropic`, or CLI agent adapters) sends bounded, redacted caller slices and repository context to the explicitly configured endpoint or agent CLI (use `--provider handoff` to keep everything inside your active MCP session). Operators are responsible for trusting that configured endpoint, CLI, or provider.
 - Blobless and partial clones must have the requested objects available locally. Athena reports missing objects instead of silently fetching them; an operator may fetch them separately after reviewing the configured remote.
 
 ## Project Credit

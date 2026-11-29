@@ -70,13 +70,37 @@ repos:
 
 The hook runs `athena check --staged`.
 
-## Athena + AI Closed-Loop Repair Providers
+## Athena + AI Closed-Loop Repair & Standalone Verification
 
-Athena separates deterministic syntax/structural rewrites (`athena fix`) from semantic changes such as new required arguments, removed APIs, or changed return types (`athena repair` + `athena verify-fix`):
+Athena pairs **standalone deterministic analysis & mechanical fixes** (`athena fix` + `athena verify-fix`, zero LLM—built for breaking-change detection, caller tracing, impacted test selection, fail-closed verification, and zero-false-edit mechanical codemods such as 1-to-1 renames, kwarg renames, 2-arg swaps, `None` guards, and docstrings) with **`Athena + AI` repair** (`athena repair` / MCP `prepare_ai_repair_tasks` -> `verify_fix` or `run_ai_repair`, built for semantic, type, and multi-file contract migrations) across all **14 languages**:
 
-- **Zero-key MCP `handoff` (`prepare_ai_repair_tasks` / `--provider handoff`):** Generates compact, bounded per-caller repair prompts with exact old/new signatures, target file slices, and impacted tests so your active MCP host agent (Claude Code, Codex, Cursor, Hermes, Pi) supplies the edit directly and then verifies with `verify_fix`.
-- **Direct CLI & Local / HTTP Backends (`athena repair` / `run_ai_repair`):** Supports `claude-code`, `codex`, `hermes`, `pi`, `cursor`, local `ollama` (`qwen2.5-coder:7b` / `qwen3:4b`), `openai-compat`, `anthropic`, and `auto` provider resolution.
-- **Guardrails & Automatic Rollback:** AI patches are restricted to explicit `allowed_files` caller paths, snapped within `+-3` lines with `L<n>:` prefix cleanup, and re-verified by `verify-fix` (`py_compile`/mypy/pyright/`go vet`/`cargo check`/`tsc`/`node --check`/`dotnet build`/`php -l` + impacted tests + AST re-audit), restoring file snapshots automatically if verification fails (unless `--no-rollback` is set).
+- **Zero-key MCP `handoff` (`prepare_ai_repair_tasks` / `--provider handoff`):** Clone this repository and register Athena via `athena init-mcp` / `athena mcp` to emit compact per-caller repair slices (`context_radius=15`, `file_imports`, mechanical `TODO_VALUE` draft hints, impacted tests, and recommended verification commands) for Claude Code, Codex, Cursor, Hermes, Pi, or VS Code, then re-check via `verify_fix`.
+- **Direct CLI & Local / HTTP Backends (`athena repair` / `run_ai_repair`):** Supports `claude-code`, `codex`, `hermes`, `pi`, `cursor`, local `ollama` (any locally installed model compatible with your hardware), `openai-compat`, `anthropic`, and `auto` provider discovery.
+- **Guardrails & Bit-Exact Raw-Byte Rollback:** AI edits are jailed to `allowed_files`, snapped within `+-3` lines with `L<n>:` prefix stripping, checked against Python `ast.parse` (`SyntaxError` rejection) and test-cheat (`assert False`) rules, and executed under `Popen` process-tree timeout cleanup. Any non-passing repair restores modified files from raw byte snapshots (`capture_file_snapshots` / `restore_file_snapshots`) so CRLF, UTF-8 BOM bytes, and unrelated dirty or untracked files stay untouched.
+
+### 14-Language Verification Matrix & Fail-Closed Policy
+
+| Language | Compiler / Syntax Check | Test Runner |
+| :--- | :--- | :--- |
+| Python | `python -m py_compile` (+ `mypy`/`pyright` if configured) | `pytest` |
+| TypeScript | `tsc --noEmit` | `vitest` / `jest` / `mocha` / `npm test` |
+| JavaScript | `node --check` | `vitest` / `jest` / `mocha` / `npm test` |
+| Go | `go vet` | `go test -short -count=1` |
+| Rust | `cargo check` | `cargo test` |
+| C# | `dotnet build` (supports `.sln`, `.slnx`, `Directory.Build.props`) | `dotnet test` |
+| Java | `javac` / `mvn test-compile` / `gradle testClasses` | `mvn test` / `gradle test` |
+| Kotlin | `kotlinc` / `mvn` / `gradle` | `gradle test` / `mvn test` |
+| Swift | `swift build` | `swift test` |
+| PHP | `php -l` | `phpunit` / `pest` / `artisan test` |
+| C / C++ | `cmake --build` / `clang++` / `g++` / `gcc` syntax check | `ctest` |
+| Ruby | `ruby -c` | `rspec` / `rails test` |
+| Scala | `scalac` / `sbt Test/compile` | `sbt test` |
+
+`verify-fix` fails closed: `verification_status` is set to `verified_pass` (`verified_ok=True`) **only** when applicable compilers/tests execute and pass with zero remaining broken callers (`verified_fail`, `unverified_missing_toolchain`, or `unverified_no_checks` otherwise).
+
+### Loopback Proxy Troubleshooting (`claude-code`)
+
+If `ANTHROPIC_BASE_URL` points to an unreachable local proxy (for example `http://127.0.0.1:<port>`), Athena probes the loopback port first and fails fast in ~1–1.5s with an explicit diagnostic rather than hanging until CLI timeout. Start your local proxy or unset `ANTHROPIC_BASE_URL` (and run `claude /login` or configure an API key).
 
 ## Maintainer setup
 

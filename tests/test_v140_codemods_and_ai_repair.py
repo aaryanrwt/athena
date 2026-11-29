@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import socket
 import subprocess
+import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +17,7 @@ import pytest
 
 from athena import __version__
 from athena.ai_providers import (
+    AIProviderPatchResult,
     AIRepairTask,
     _validate_and_convert_ai_edits,
     build_ai_repair_tasks,
@@ -24,7 +29,16 @@ from athena.ast_analyzer import detect_python_doc_drift, run_structural_code_ana
 from athena.cli import main as cli_main
 from athena.git_inspector import extract_revision_range_data, is_non_api_tooling_file
 from athena.mcp_server import _TOOL_CATALOG_METADATA, create_mcp_server, mcp_app
-from athena.remediation import generate_fix_plan
+from athena.remediation import (
+    FixEdit,
+    FixPatch,
+    _apply_patches_safely,
+    capture_file_snapshots,
+    generate_fix_plan,
+    restore_file_snapshots,
+)
+from athena.security import AthenaValidationError
+from athena.test_selector import predict_affected_tests
 from athena.token_ledger import read_gain_report
 from athena.treesitter_parser import extract_multilang_call_spans, is_treesitter_available
 from athena.verify_fix import detect_available_toolchains, run_closed_loop_repair, verify_fix_state
@@ -652,6 +666,11 @@ def test_cli_verify_fix_repair_doctor_and_mcp_v140(
             await mcp_app.call_tool("prepare_ai_repair_tasks", {"repo_path": str(repo), "base_ref": "v1", "target_ref": "HEAD"})
         )
         assert prep["status"] == "ok"
+        assert prep["recommended_workflow"] == "mcp_agent_control_loop"
+        assert isinstance(prep["affected_tests"], list)
+        assert isinstance(prep["recommended_verification_commands"], list)
+        assert isinstance(prep["toolchains"], dict)
+        assert "control_loop_guidance" in prep and "verify_fix" in prep["control_loop_guidance"]
 
         vf_mcp = _extract_tool_json(
             await mcp_app.call_tool("verify_fix", {"repo_path": str(repo), "base_ref": "v1", "target_ref": "WORKING_TREE"})
@@ -659,3 +678,906 @@ def test_cli_verify_fix_repair_doctor_and_mcp_v140(
         assert vf_mcp["status"] == "ok" and vf_mcp["verified_ok"] is True
 
     asyncio.run(_check_mcp())
+
+
+def test_raw_byte_rollback_crlf_bom_nonascii_and_exception_guard(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ATHENA_GAIN_LOG", str(tmp_path / "gain.jsonl"))
+    repo = tmp_path / "rollback_bytes"
+    _init_repo(repo)
+    _git(repo, "config", "core.autocrlf", "false")
+
+    (repo / "service.py").write_bytes(b"def compute(x: int) -> int:\r\n    return x * 2\r\n")
+    caller_raw = (
+        "\ufeff# Probe: caf\u00e9 \u2014 \u03b1\r\nfrom service import compute\r\n\r\ndef run() -> int:\r\n    return compute(5)\r\n"
+    ).encode("utf-8")
+    untouched_raw = "\ufeff# Keep exact BOM & CRLF\r\nVALUE = 'caf\u00e9'\r\n".encode("utf-8")
+    (repo / "caller.py").write_bytes(caller_raw)
+    (repo / "untouched.py").write_bytes(untouched_raw)
+    (repo / "notes.md").write_bytes(b"# notes\r\n")
+    (repo / "test_service.py").write_text("from caller import run\n\ndef test_run():\n    assert run() == 10\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "service.py").write_bytes(b"def compute(x: int, factor: int) -> int:\r\n    return x * factor\r\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 breaking")
+
+    # Add unrelated dirty edit & untracked file
+    (repo / "notes.md").write_bytes(b"# notes\r\ndirty line\r\n")
+    (repo / "extra.tmp").write_bytes(b"keep-untracked-\xc3\xa9\n")
+
+    # 1. Direct snapshot capture/apply/restore preserves CRLF, BOM, and untouched file mtime
+    untouched_stat_before = (repo / "untouched.py").stat().st_mtime_ns
+    snaps = capture_file_snapshots(repo, ["caller.py", "untouched.py"])
+    touched: set[str] = set()
+    p_edit = FixPatch(
+        fix_id="p1",
+        symbol_name="compute",
+        file_path="caller.py",
+        category="caller_update",
+        applicability="safe",
+        summary="edit",
+        edits=[FixEdit(file_path="caller.py", start_line=5, end_line=5, original_text="    return compute(5)", replacement_text="    return compute(5, 2)")],
+    )
+    applied, _ = _apply_patches_safely(repo, [p_edit], include_review_required=False, touched_files=touched)
+    assert applied == 1 and touched == {"caller.py"}
+    assert (repo / "caller.py").read_bytes().startswith(b"\xef\xbb\xbf")
+    assert b"\r\n" in (repo / "caller.py").read_bytes()
+    restored = restore_file_snapshots(repo, snaps, modified_paths=touched)
+    assert restored == 1
+    assert (repo / "caller.py").read_bytes() == caller_raw
+    assert (repo / "untouched.py").read_bytes() == untouched_raw
+    assert (repo / "untouched.py").stat().st_mtime_ns == untouched_stat_before
+
+    # 1b. Line-1 edit on UTF-8 BOM file with leading '\ufeff' applies cleanly and keeps single BOM
+    touched_bom: set[str] = set()
+    p_bom_line1 = FixPatch(
+        fix_id="p_bom1",
+        symbol_name="compute",
+        file_path="caller.py",
+        category="caller_update",
+        applicability="safe",
+        summary="bom line 1 edit",
+        edits=[
+            FixEdit(
+                file_path="caller.py",
+                start_line=1,
+                end_line=1,
+                original_text="\ufeff# Probe: caf\u00e9 \u2014 \u03b1",
+                replacement_text="\ufeff# Probe: caf\u00e9 \u2014 \u03b1 # updated",
+            )
+        ],
+    )
+    applied_bom, conflicts_bom = _apply_patches_safely(
+        repo, [p_bom_line1], include_review_required=False, touched_files=touched_bom
+    )
+    assert applied_bom == 1 and conflicts_bom == 0 and touched_bom == {"caller.py"}
+    bom_bytes_after = (repo / "caller.py").read_bytes()
+    assert bom_bytes_after.startswith(b"\xef\xbb\xbf#") and not bom_bytes_after.startswith(b"\xef\xbb\xbf\xef\xbb\xbf")
+    assert restore_file_snapshots(repo, snaps, modified_paths=touched_bom) == 1
+    assert (repo / "caller.py").read_bytes() == caller_raw
+
+    # 2. Exception raised mid-loop after touching disk STILL triggers raw-byte rollback
+    monkeypatch.setattr(
+        "athena.verify_fix.resolve_ai_provider",
+        lambda req, **kw: SimpleNamespace(provider="ollama", available=True, default_model="mock-coder"),
+    )
+    calls = {"n": 0}
+
+    def _crash_on_iter2(repo_root, task, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise AthenaValidationError("OLLAMA_TIMEOUT", "transient /api/tags timeout")
+        ed = FixEdit(file_path="caller.py", start_line=5, end_line=5, original_text="    return compute(5)", replacement_text="    return compute(5, 999)")
+        pt = FixPatch(
+            fix_id="it1",
+            finding_id=task.finding_id,
+            symbol_name=task.symbol_name,
+            file_path="caller.py",
+            category="caller_update",
+            applicability="review_required",
+            summary="wrong factor",
+            edits=[ed],
+            source="ai:ollama",
+        )
+        return AIProviderPatchResult(provider="ollama", model="mock-coder", task_id=task.task_id, status="ok", patches=[pt])
+
+    monkeypatch.setattr("athena.verify_fix.invoke_ai_provider_for_task", _crash_on_iter2)
+    crash_rep = run_closed_loop_repair(repo, base_ref="v1", target_ref="HEAD", provider="ollama", apply=True, max_iterations=2, rollback_on_fail=True)
+    assert crash_rep.status == "error" and crash_rep.error_code == "OLLAMA_TIMEOUT"
+    assert crash_rep.rolled_back is True
+    assert (repo / "caller.py").read_bytes() == caller_raw
+    assert (repo / "notes.md").read_bytes() == b"# notes\r\ndirty line\r\n"
+    assert (repo / "extra.tmp").read_bytes() == b"keep-untracked-\xc3\xa9\n"
+
+    # 3. All-error provider tasks surface status="error" rather than masking failure as status="ok"
+    monkeypatch.setattr(
+        "athena.verify_fix.invoke_ai_provider_for_task",
+        lambda *a, **kw: AIProviderPatchResult(provider="claude-code", task_id="task_001", status="error", error_message="CLI timed out after 90s"),
+    )
+    err_rep = run_closed_loop_repair(repo, base_ref="v1", target_ref="HEAD", provider="ollama", apply=True, max_iterations=1, rollback_on_fail=True)
+    assert err_rep.status == "error"
+    assert err_rep.error_code == "AI_PROVIDER_EXECUTION_FAILED"
+    assert err_rep.verified_ok is False
+
+
+def test_fail_closed_verify_fix_missing_toolchains_and_syntax_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A. str repo_root works in detect_available_toolchains & missing TS runner/tsc fails closed
+    ts_repo = tmp_path / "ts_fail_closed"
+    _init_repo(ts_repo)
+    (ts_repo / "tsconfig.json").write_text('{"compilerOptions": {"strict": true}}\n', encoding="utf-8")
+    (ts_repo / "roleUtils.ts").write_text("export function modalFlag(a: string) { return a; }\n", encoding="utf-8")
+    (ts_repo / "app.spec.ts").write_text("import { modalFlag } from './roleUtils';\ntest('x', () => modalFlag('a'));\n", encoding="utf-8")
+    _git(ts_repo, "add", ".")
+    _git(ts_repo, "commit", "-m", "v1")
+    _git(ts_repo, "tag", "v1")
+    (ts_repo / "roleUtils.ts").write_text("export function modalFlag(a: string, b: number) { return a; }\n", encoding="utf-8")
+    _git(ts_repo, "add", ".")
+    _git(ts_repo, "commit", "-m", "v2")
+
+    assert detect_available_toolchains(str(ts_repo))["available"]["python"] is True
+    monkeypatch.setattr("athena.verify_fix._which_cmd", lambda *names: None)
+    vf_ts = verify_fix_state(ts_repo, base_ref="v1", target_ref="HEAD")
+    assert vf_ts.verified_ok is False
+    assert vf_ts.verification_status in ("unverified_missing_toolchain", "verified_fail")
+
+    # Zero-broken-callers TS edit still fails closed when tsc / js test runner missing
+    (ts_repo / "app.spec.ts").write_text("import { modalFlag } from './roleUtils';\ntest('x', () => modalFlag('a', 1));\n", encoding="utf-8")
+    _git(ts_repo, "add", ".")
+    _git(ts_repo, "commit", "-m", "v3 caller updated")
+    vf_ts_updated = verify_fix_state(ts_repo, base_ref="v1", target_ref="HEAD")
+    assert vf_ts_updated.remaining_broken_callers_count == 0
+    assert vf_ts_updated.verified_ok is False
+    assert vf_ts_updated.verification_status == "unverified_missing_toolchain"
+    assert vf_ts_updated.verification_confidence == "none"
+
+    # B. .slnx repo triggers C# missing SDK fail-closed
+    cs_repo = tmp_path / "cs_slnx"
+    _init_repo(cs_repo)
+    (cs_repo / "dotnet").mkdir()
+    (cs_repo / "dotnet" / "SK.slnx").write_text("<Solution />\n", encoding="utf-8")
+    (cs_repo / "dotnet" / "App.cs").write_text("public class App { public int Run(int x) => x; }\n", encoding="utf-8")
+    _git(cs_repo, "add", ".")
+    _git(cs_repo, "commit", "-m", "v1")
+    _git(cs_repo, "tag", "v1")
+    (cs_repo / "dotnet" / "App.cs").write_text("public class App { public int Run(int x, int y) => x + y; }\n", encoding="utf-8")
+    _git(cs_repo, "add", ".")
+    _git(cs_repo, "commit", "-m", "v2")
+    monkeypatch.setattr("athena.verify_fix._has_dotnet_sdk", lambda _b: False)
+    vf_cs = verify_fix_state(cs_repo, base_ref="v1", target_ref="HEAD")
+    assert vf_cs.verified_ok is False
+    assert vf_cs.verification_status == "unverified_missing_toolchain"
+
+    # C. Python syntax-only py_compile with active breaking change and 0 tests fails closed
+    py_repo = tmp_path / "py_syntax_only"
+    _init_repo(py_repo)
+    (py_repo / "api.py").write_text("def exported_api(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+    _git(py_repo, "add", ".")
+    _git(py_repo, "commit", "-m", "v1")
+    _git(py_repo, "tag", "v1")
+    (py_repo / "api.py").write_text("def exported_api(a: int, b: int, c: int) -> int:\n    return a + b + c\n", encoding="utf-8")
+    _git(py_repo, "add", ".")
+    _git(py_repo, "commit", "-m", "v2")
+    vf_py = verify_fix_state(py_repo, base_ref="v1", target_ref="HEAD")
+    assert vf_py.verified_ok is False
+    assert vf_py.verification_status == "unverified_no_checks"
+
+
+def test_test_selector_ranks_direct_symbol_test_first_under_limit(tmp_path: Path) -> None:
+    repo = tmp_path / "ranked_tests"
+    _init_repo(repo)
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    (repo / "src" / "billing_engine.py").write_text("def compute_invoice_total(amount: int) -> int:\n    return amount\n", encoding="utf-8")
+    for idx in range(1, 31):
+        (repo / "tests" / f"test_aaa_{idx:02d}.py").write_text(
+            "class Client:\n    def request(self, value):\n        return value\n",
+            encoding="utf-8",
+        )
+    (repo / "tests" / "test_zzz_billing_engine.py").write_text(
+        "from src.billing_engine import compute_invoice_total\n\ndef test_total():\n    assert compute_invoice_total(5) == 5\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "src" / "billing_engine.py").write_text(
+        "def compute_invoice_total(amount: int, tax: int) -> int:\n    return amount + tax\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    res = predict_affected_tests(repo, base_ref="v1", target_ref="HEAD", limit=5)
+    selected = [item["test_file"] for item in res["selected_tests"]]
+    assert selected[0] == "tests/test_zzz_billing_engine.py"
+    assert not any(f.startswith("tests/test_aaa_") for f in selected)
+
+
+def test_safe_auto_edit_and_shim_safety_guards(tmp_path: Path) -> None:
+    repo = tmp_path / "safe_guards"
+    _init_repo(repo)
+
+    # 1. Go Client -> client visibility downgrade must NOT safely rewrite ts.Client()
+    (repo / "go.mod").write_text("module example.com/demo\ngo 1.22\n", encoding="utf-8")
+    (repo / "discovery.go").write_text(
+        "package demo\ntype DiscoveryClient struct{}\nfunc (d *DiscoveryClient) Client() int { return 1 }\n",
+        encoding="utf-8",
+    )
+    (repo / "req_test.go").write_text(
+        "package demo\nfunc use(ts any) int {\n\treturn ts.Client()\n}\n",
+        encoding="utf-8",
+    )
+    # 2. C# incompatible arity ProcessTypeProperties(a, b) -> ProcessProperty(a, b, c)
+    (repo / "Builder.cs").write_text(
+        "public class Builder {\n  protected virtual void ProcessTypeProperties(int t, int d) {}\n}\n",
+        encoding="utf-8",
+    )
+    (repo / "MongoBuilder.cs").write_text(
+        "public class MongoBuilder : Builder {\n  protected void Run(int t, int d) { base.ProcessTypeProperties(t, d); }\n}\n",
+        encoding="utf-8",
+    )
+    # 3. Python removed class + non-renamed function must NOT emit NotImplementedError stubs
+    (repo / "schema.py").write_text(
+        "class MissingError(LookupError):\n    pass\n\ndef gone_helper(x: int) -> int:\n    return x\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "discovery.go").write_text(
+        "package demo\ntype DiscoveryClient struct{}\nfunc (d *DiscoveryClient) client() int { return 1 }\n",
+        encoding="utf-8",
+    )
+    (repo / "Builder.cs").write_text(
+        "public class Builder {\n  protected virtual void ProcessProperty(int p, int d, int t) {}\n}\n",
+        encoding="utf-8",
+    )
+    (repo / "schema.py").write_text("# removed\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False)
+    safe_patches = [p for p in plan.patches if p.applicability == "safe" and p.edits]
+    assert not any(p.file_path == "req_test.go" for p in safe_patches)
+    assert not any(p.file_path == "MongoBuilder.cs" for p in safe_patches)
+    assert not any(p.category == "compat_shim" for p in plan.patches)
+
+
+def test_ai_edit_syntax_cheat_and_tab_guards(tmp_path: Path) -> None:
+    repo = tmp_path / "ai_guards"
+    _init_repo(repo)
+    (repo / "tests").mkdir()
+    (repo / "caller.py").write_text("body = deepcopy_minimal(\n    {\n        'a': 1,\n    }\n)\n", encoding="utf-8")
+    (repo / "tests" / "test_app.py").write_text("def test_check():\n    assert validate_url('127.0.0.1')\n", encoding="utf-8")
+    (repo / "client.go").write_text("package demo\nfunc f() int {\n\t\t\treturn c.RESTClient()\n}\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "init")
+
+    task = AIRepairTask(
+        task_id="t1",
+        finding_id="f1",
+        symbol_name="validate_url",
+        language_family="python",
+        change_kind="removed",
+        definition_file="api.py",
+        allowed_files=["caller.py", "tests/test_app.py", "client.go"],
+        instructions="repair callers cleanly",
+    )
+    parsed = {
+        "summary": "mixed edits",
+        "edits": [
+            # Invalid partial multiline replacement -> IndentationError on caller.py -> rejected
+            {"file_path": "caller.py", "start_line": 1, "end_line": 1, "original_text": "body = deepcopy_minimal(", "replacement_text": "body = {}"},
+            # Test weakening `assert False` -> rejected
+            {"file_path": "tests/test_app.py", "start_line": 2, "end_line": 2, "original_text": "    assert validate_url('127.0.0.1')", "replacement_text": "    assert False  # removed"},
+            # Tab indent stripped in JSON -> restored automatically on client.go
+            {"file_path": "client.go", "start_line": 3, "end_line": 3, "original_text": "\t\t\treturn c.RESTClient()", "replacement_text": "return c.RESTClient(ctx)"},
+        ],
+    }
+    patches = _validate_and_convert_ai_edits(repo, task, parsed, provider="ollama")
+    assert len(patches) == 1
+    assert patches[0].file_path == "client.go"
+    assert patches[0].edits[0].replacement_text == "\t\t\treturn c.RESTClient(ctx)"
+
+
+def test_cli_provider_popen_stub_model_error_and_timeout_cleanup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ATHENA_GAIN_LOG", str(tmp_path / "gain.jsonl"))
+    repo = tmp_path / "cli_stub_repo"
+    _init_repo(repo)
+    (repo / "api.py").write_text("def compute(x: int) -> int:\n    return x * 2\n", encoding="utf-8")
+    (repo / "caller.py").write_text("from api import compute\n\ndef run() -> int:\n    return compute(5)\n", encoding="utf-8")
+    (repo / "test_app.py").write_text("from caller import run\n\ndef test_run():\n    assert run() == 10\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "api.py").write_text("def compute(x: int, mult: int) -> int:\n    return x * mult\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    stub_bin = tmp_path / "stub_bin"
+    stub_bin.mkdir()
+    stub_py = stub_bin / "agent_stub.py"
+    stub_py.write_text(
+        "import json, os, sys, time\n"
+        "_ = sys.stdin.read()\n"
+        "mode = os.environ.get('STUB_MODE', 'ok')\n"
+        "if mode == 'sleep':\n"
+        "    time.sleep(25)\n"
+        "    sys.exit(0)\n"
+        "if mode == 'is_error':\n"
+        "    print(json.dumps({'type': 'result', 'is_error': True, 'result': 'Not logged in /login'}))\n"
+        "    sys.exit(1)\n"
+        "patch_json = json.dumps({\n"
+        "    'summary': 'argv=' + ' '.join(sys.argv[1:]),\n"
+        "    'edits': [{\n"
+        "        'file_path': 'caller.py',\n"
+        "        'start_line': 4,\n"
+        "        'end_line': 4,\n"
+        "        'original_text': '    return compute(5)',\n"
+        "        'replacement_text': '    return compute(5, 2)',\n"
+        "    }],\n"
+        "})\n"
+        "if os.environ.get('STUB_WRAP') == 'claude':\n"
+        "    print(json.dumps({'type': 'result', 'is_error': False, 'result': patch_json}))\n"
+        "else:\n"
+        "    print(patch_json)\n",
+        encoding="utf-8",
+    )
+
+    for name, wrap in (("claude", "claude"), ("codex", "codex")):
+        if sys.platform == "win32":
+            (stub_bin / f"{name}.cmd").write_text(
+                f'@echo off\r\nset "STUB_WRAP={wrap}"\r\n"{sys.executable}" "{stub_py}" %*\r\n',
+                encoding="utf-8",
+            )
+        else:
+            sh_p = stub_bin / name
+            sh_p.write_text(
+                f'#!/usr/bin/env sh\nSTUB_WRAP={wrap} exec "{sys.executable}" "{stub_py}" "$@"\n',
+                encoding="utf-8",
+            )
+            sh_p.chmod(0o755)
+
+    monkeypatch.setenv("PATH", f"{stub_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    # 1. Find guaranteed closed ephemeral port -> unreachable ANTHROPIC_BASE_URL fails fast (<2s)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    dead_port = sock.getsockname()[1]
+    sock.close()
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{dead_port}")
+    prov_warn = {p.provider: p for p in discover_ai_providers()}["claude-code"]
+    assert prov_warn.available is True and "unreachable" in prov_warn.detail
+
+    task = AIRepairTask(
+        task_id="t_cli",
+        finding_id="f1",
+        symbol_name="compute",
+        language_family="python",
+        change_kind="signature_changed",
+        definition_file="api.py",
+        allowed_files=["caller.py"],
+        instructions="fix compute",
+    )
+    t0 = time.perf_counter()
+    fast_err = invoke_ai_provider_for_task(repo, task, provider="claude-code", timeout_sec=30)
+    assert fast_err.status == "error" and "unreachable" in (fast_err.error_message or "")
+    assert (time.perf_counter() - t0) < 3.0
+
+    # 2. Clear proxy env -> test real Popen claude-code is_error envelope
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    monkeypatch.setenv("STUB_MODE", "is_error")
+    err_env = invoke_ai_provider_for_task(repo, task, provider="claude-code", model="sonnet", timeout_sec=10)
+    assert err_env.status == "error" and "Not logged in" in (err_env.error_message or "")
+
+    # 3. Real Popen timeout process-tree cleanup completes promptly before 25s sleep finishes
+    monkeypatch.setenv("STUB_MODE", "sleep")
+    t1 = time.perf_counter()
+    to_res = invoke_ai_provider_for_task(repo, task, provider="claude-code", timeout_sec=1)
+    assert to_res.status == "error" and "timed out" in (to_res.error_message or "")
+    assert (time.perf_counter() - t1) < 12.0
+
+    # 4. Real Popen closed-loop repair with --model forwarding for claude-code and codex + pytest verified_pass
+    monkeypatch.setenv("STUB_MODE", "ok")
+    for prov_name, mdl in (("claude-code", "sonnet-test"), ("codex", "gpt-5-codex")):
+        _git(repo, "checkout", "--", "caller.py")
+        loop_res = run_closed_loop_repair(
+            repo,
+            base_ref="v1",
+            target_ref="HEAD",
+            provider=prov_name,
+            model=mdl,
+            apply=True,
+            max_iterations=1,
+            rollback_on_fail=True,
+            timeout_sec=15,
+        )
+        assert loop_res.status == "ok" and loop_res.verified_ok is True
+        assert loop_res.final_verification is not None
+        assert loop_res.final_verification.verification_status == "verified_pass"
+        assert loop_res.ai_patches and mdl in loop_res.ai_patches[0].summary
+
+
+def test_multilanguage_verify_fix_all_14_languages_fail_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Ensure missing compilers/runtimes fail closed across Java, Kotlin, Swift, Scala, PHP, Ruby, C++
+    monkeypatch.setattr("athena.verify_fix._which_cmd", lambda *names: None)
+    monkeypatch.setattr("athena.verify_fix._has_working_scalac", lambda _b: False)
+
+    lang_samples = [
+        ("java", "App.java", "public class App { public int fn(int a) { return a; } }\n", "public class App { public int fn(int a, int b) { return a + b; } }\n"),
+        ("kotlin", "App.kt", "class App { fun fn(a: Int): Int = a }\n", "class App { fun fn(a: Int, b: Int): Int = a + b }\n"),
+        ("swift", "App.swift", "public func fn(a: Int) -> Int { return a }\n", "public func fn(a: Int, b: Int) -> Int { return a + b }\n"),
+        ("scala", "App.scala", "object App { def fn(a: Int): Int = a }\n", "object App { def fn(a: Int, b: Int): Int = a + b }\n"),
+        ("php", "app.php", "<?php\nfunction fn_demo($a) { return $a; }\n", "<?php\nfunction fn_demo($a, $b) { return $a + $b; }\n"),
+        ("ruby", "app.rb", "def fn_demo(a)\n  a\nend\n", "def fn_demo(a, b)\n  a + b\nend\n"),
+        ("cpp", "app.cpp", "int fn_demo(int a) { return a; }\n", "int fn_demo(int a, int b) { return a + b; }\n"),
+    ]
+    for name, fname, v1_src, v2_src in lang_samples:
+        r = tmp_path / f"vf_{name}"
+        _init_repo(r)
+        (r / fname).write_text(v1_src, encoding="utf-8")
+        _git(r, "add", ".")
+        _git(r, "commit", "-m", "v1")
+        _git(r, "tag", "v1")
+        (r / fname).write_text(v2_src, encoding="utf-8")
+        _git(r, "add", ".")
+        _git(r, "commit", "-m", "v2")
+        vf = verify_fix_state(r, base_ref="v1", target_ref="HEAD")
+        assert vf.verified_ok is False, f"{name} unexpectedly verified_ok=True without compiler"
+        assert vf.verification_status == "unverified_missing_toolchain", (name, vf.verification_status, vf.typecheck_results)
+
+
+def test_ai_repair_tasks_extract_imports_and_draft_hint(tmp_path: Path) -> None:
+    repo = tmp_path / "imports_hint_repo"
+    _init_repo(repo)
+    (repo / "api.py").write_text("def parse(text: str) -> str:\n    return text\n", encoding="utf-8")
+    pad = "\n".join(f"# padding {i}" for i in range(25))
+    (repo / "caller.py").write_text(
+        f"from api import parse\nimport json\n{pad}\ndef handle(payload):\n    return parse(payload.body)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "api.py").write_text("def parse(text: str, *, phase: str) -> str:\n    return text\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    ext = extract_revision_range_data(repo, base_ref="v1", target_ref="HEAD")
+    struct = run_structural_code_analysis(ext)
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False, _extraction=ext, _structural=struct)
+    tasks = build_ai_repair_tasks(repo, ext, struct, plan, context_radius=15)
+    assert len(tasks) >= 1
+    t = tasks[0]
+    assert t.target_callers and "from api import parse" in t.target_callers[0].file_imports
+    assert "Mechanical draft hint" in t.instructions and "TODO_VALUE" in t.instructions
+
+
+def test_treesitter_java_interface_comments_and_commonjs_exports() -> None:
+    if not is_treesitter_available():
+        pytest.skip("tree-sitter disabled or unavailable in this mode")
+    from athena.treesitter_parser import parse_multilang_symbols_treesitter
+
+    java_v1 = """
+public interface Channel {
+  @SuppressWarnings("all")
+  // doc note inside modifiers
+  int readFrame(// leading param comment
+    int count, /* inline comment */ String mode);
+}
+"""
+    java_v2 = """
+public interface Channel {
+  @SuppressWarnings("all")
+  // updated comment text only
+  int readFrame(// another comment
+    int count, /* changed block comment */ String mode);
+}
+"""
+    s1 = parse_multilang_symbols_treesitter(java_v1, "src/Channel.java") or {}
+    s2 = parse_multilang_symbols_treesitter(java_v2, "src/Channel.java") or {}
+    assert "readFrame" in s1 and s1["readFrame"].visibility == "public" and s1["readFrame"].is_public_api is True
+    assert s1["readFrame"].modifiers == frozenset()
+    assert "//" not in s1["readFrame"].signature_str and "/*" not in s1["readFrame"].signature_str
+    assert s1["readFrame"].signature_str == s2["readFrame"].signature_str
+
+    js_src = """
+exports.compute = function(a, b) { return a + b; };
+module.exports.runTask = (x) => x;
+"""
+    js_syms = parse_multilang_symbols_treesitter(js_src, "lib/calc.js") or {}
+    assert "compute" in js_syms and js_syms["compute"].is_public_api is True and js_syms["compute"].params == ["a", "b"]
+    assert "runTask" in js_syms and js_syms["runTask"].is_public_api is True and js_syms["runTask"].params == ["x"]
+
+
+def test_exec_check_cmd_process_tree_timeout_cleanup(tmp_path: Path) -> None:
+    from athena.verify_fix import _exec_check_cmd
+
+    wrapper = tmp_path / ("slow_tool.cmd" if sys.platform == "win32" else "slow_tool.sh")
+    if sys.platform == "win32":
+        wrapper.write_text(f'@echo off\r\n"{sys.executable}" -c "import time; time.sleep(25)"\r\n', encoding="utf-8")
+    else:
+        wrapper.write_text(f'#!/usr/bin/env sh\nexec "{sys.executable}" -c "import time; time.sleep(25)"\n', encoding="utf-8")
+        wrapper.chmod(0o755)
+
+    t0 = time.perf_counter()
+    res = _exec_check_cmd("sbt:compile", [str(wrapper)], tmp_path, timeout_sec=1)
+    elapsed = time.perf_counter() - t0
+    assert res.status == "timed_out"
+    assert elapsed < 12.0
+
+
+def test_selector_excludes_src_helpers_fixtures_and_ranks_short_stem(tmp_path: Path) -> None:
+    repo = tmp_path / "selector_filters"
+    _init_repo(repo)
+    for sub in (
+        "src/Illuminate/Collections",
+        "src/Illuminate/Testing",
+        "packages/app/src/common",
+        "tests/Support",
+        "tests/assets",
+    ):
+        (repo / sub).mkdir(parents=True, exist_ok=True)
+
+    (repo / "src/Illuminate/Collections/Arr.php").write_text("<?php\nfunction getArr($a) { return $a; }\n", encoding="utf-8")
+    (repo / "src/Illuminate/Testing/TestResponse.php").write_text("<?php\n// getArr helper in src/Testing\n", encoding="utf-8")
+    (repo / "packages/app/src/common/testType.ts").write_text("// getArr in ts helper\n", encoding="utf-8")
+    (repo / "tests/assets/vendor.js").write_text("// getArr in asset bundle\n", encoding="utf-8")
+    (repo / "tests/Support/SupportArrTest.php").write_text("<?php\n// tests getArr()\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "src/Illuminate/Collections/Arr.php").write_text("<?php\nfunction getArr($a, $b) { return $a; }\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    res = predict_affected_tests(repo, base_ref="v1", target_ref="HEAD", limit=10)
+    selected = [x["test_file"] for x in res["selected_tests"]]
+    assert selected == ["tests/Support/SupportArrTest.php"]
+    assert "src/Illuminate/Testing/TestResponse.php" not in selected
+    assert "packages/app/src/common/testType.ts" not in selected
+    assert "tests/assets/vendor.js" not in selected
+
+
+def test_go_short_caller_stem_selection_and_pkg_test_planning(tmp_path: Path) -> None:
+    from athena.ast_analyzer import run_structural_code_analysis
+    from athena.git_inspector import extract_revision_range_data
+    from athena.verify_fix import plan_verification_commands
+
+    repo = tmp_path / "go_short_caller"
+    _init_repo(repo)
+    (repo / "go.mod").write_text("module example.com/goshort\n\ngo 1.21\n", encoding="utf-8")
+    (repo / "calc.go").write_text("package demo\n\nfunc Scale(v int) int {\n\treturn v * 3\n}\n", encoding="utf-8")
+    (repo / "use.go").write_text("package demo\n\nfunc RunTen() int {\n\treturn Scale(10)\n}\n", encoding="utf-8")
+    (repo / "use_test.go").write_text(
+        'package demo\n\nimport "testing"\n\nfunc TestRunTen(t *testing.T) {\n\tif RunTen() != 30 { t.Fatal("fail") }\n}\n',
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "calc.go").write_text("package demo\n\nfunc Scale(v int, mult int) int {\n\treturn v * mult\n}\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    res_standalone = predict_affected_tests(repo, base_ref="v1", target_ref="HEAD", limit=10)
+    assert "use_test.go" in [x["test_file"] for x in res_standalone["selected_tests"]]
+
+    ext = extract_revision_range_data(repo, "v1", "HEAD")
+    struct = run_structural_code_analysis(ext)
+    res = predict_affected_tests(repo, base_ref="v1", target_ref="HEAD", limit=10, _extraction=ext, _structural=struct)
+    selected = [x["test_file"] for x in res["selected_tests"]]
+    assert "use_test.go" in selected
+
+    # Even if selected_tests is empty, go:test must still be planned when the Go package dir holds *_test.go
+    specs = plan_verification_commands(repo, ["calc.go", "use.go"], [])
+    tools = [s["tool"] for s in specs]
+    assert "go:vet" in tools
+    assert "go:test" in tools
+
+
+def test_ai_prompt_includes_instructions_and_rejection_feedback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx as _httpx
+    from athena.ai_providers import (
+        AIRepairTask,
+        CallerContextSlice,
+        _build_ai_repair_prompt,
+        invoke_ai_provider_for_task,
+    )
+
+    repo = tmp_path / "ai_feedback_repo"
+    _init_repo(repo)
+    (repo / "checkout.py").write_text("def run():\n    return f(10)\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "init")
+
+    task = AIRepairTask(
+        task_id="task_001",
+        finding_id="brk_001",
+        symbol_name="f",
+        language_family="python",
+        change_kind="signature_changed",
+        severity="high",
+        definition_file="api.py",
+        old_signature="def f(x: int) -> int",
+        new_signature="def f(x: int, mult: int) -> int",
+        target_callers=[
+            CallerContextSlice(
+                file_path="checkout.py",
+                line_number=2,
+                snippet="return f(10)",
+                start_line=1,
+                end_line=2,
+                context_window="L1: def run():\nL2:     return f(10)",
+            )
+        ],
+        allowed_files=["checkout.py"],
+        affected_tests=["test_checkout.py"],
+        instructions="Mechanical draft hint: return f(10, mult=TODO_VALUE)",
+    )
+    prompt = _build_ai_repair_prompt(task)
+    assert "Mechanical draft hint" in prompt and "TODO_VALUE" in prompt
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "summary": "bad syntax attempt",
+                            "edits": [
+                                {
+                                    "file_path": "checkout.py",
+                                    "start_line": 2,
+                                    "end_line": 2,
+                                    "original_text": "    return f(10)",
+                                    "replacement_text": "    return f(1: 10)",
+                                }
+                            ],
+                        }
+                    )
+                }
+            }
+
+    monkeypatch.setattr(_httpx, "post", lambda *a, **kw: _FakeResp())
+    res = invoke_ai_provider_for_task(repo, task, provider="ollama", model="qwen3:4b", timeout_sec=15)
+    assert res.status == "no_edits"
+    assert res.error_message and "SyntaxError" in res.error_message
+
+
+def test_companion_method_renames_pair_cleanly_in_ruby(tmp_path: Path) -> None:
+    repo = tmp_path / "rb_companion"
+    _init_repo(repo)
+    (repo / "query.rb").write_text(
+        "class QueryMethods\n"
+        "  def default_order(*args)\n"
+        "    args\n"
+        "  end\n"
+        "  def default_order!(*args)\n"
+        "    args\n"
+        "  end\n"
+        "  def _default_order!(args)\n"
+        "    args\n"
+        "  end\n"
+        "end\n",
+        encoding="utf-8",
+    )
+    (repo / "caller.rb").write_text(
+        "def run_q(q)\n"
+        "  q.default_order!(:asc)\n"
+        "end\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "query.rb").write_text(
+        "class QueryMethods\n"
+        "  def fallback_order(*args)\n"
+        "    args\n"
+        "  end\n"
+        "  def fallback_order!(*args)\n"
+        "    args\n"
+        "  end\n"
+        "  def _fallback_order!(args)\n"
+        "    args\n"
+        "  end\n"
+        "end\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False)
+    diffs = "\n".join(p.unified_diff for p in plan.patches if p.file_path == "caller.rb")
+    assert "q.fallback_order!(:asc)" in diffs
+
+
+def test_scala_package_private_visibility_and_instance_call(tmp_path: Path) -> None:
+    if not is_treesitter_available():
+        pytest.skip("tree-sitter disabled or unavailable in this mode")
+    from athena.treesitter_parser import extract_multilang_call_spans, parse_multilang_symbols_treesitter
+
+    src = """
+package cats
+trait FlatMap[F[_]]
+object FlatMap {
+  abstract private[cats] class FoldableFlatMap[F[_]]
+  private[cats] def traverse_Directly[G[_], A, B](fa: Int): Int = 0
+  private def internalHelper(x: Int): Int = x
+  private[this] def localOnly(x: Int): Int = x
+}
+"""
+    syms = parse_multilang_symbols_treesitter(src, "FlatMap.scala") or {}
+    assert syms["FlatMap.FoldableFlatMap"].visibility == "protected"
+    assert syms["FlatMap.FoldableFlatMap"].is_public_api is True
+    assert syms["traverse_Directly"].visibility == "protected"
+    assert syms["traverse_Directly"].is_public_api is True
+    assert syms["internalHelper"].visibility == "private"
+    assert syms["localOnly"].visibility == "private"
+
+    spans = extract_multilang_call_spans("object Chain { val x = new FlatMap.FoldableFlatMap[Int] }", "Chain.scala", {"FoldableFlatMap"})
+    assert spans is not None and len(spans) == 1
+    assert spans[0].callee_name == "FoldableFlatMap" and spans[0].receiver == "FlatMap"
+
+
+def test_openai_compat_retry_max_tokens_and_reasoning_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx as _httpx
+    from athena.ai_providers import _invoke_openai_compat_repair
+
+    calls: list[dict[str, object]] = []
+    monkeypatch.setenv("ATHENA_AI_API_KEY", "test-dummy-token")
+    monkeypatch.setattr("athena.ai_providers.time.sleep", lambda _s: None)
+
+    class _Resp:
+        def __init__(self, status_code: int, body: dict[str, object] | None = None, headers: dict[str, str] | None = None):
+            self.status_code = status_code
+            self._body = body or {}
+            self.headers = headers or {}
+            self.text = json.dumps(self._body)
+
+        def json(self):
+            return self._body
+
+    def _fake_post(url, *, headers=None, json=None, timeout=None):
+        calls.append({"url": url, "json": json})
+        if len(calls) == 1:
+            return _Resp(429, {"error": "rate limit"}, headers={"Retry-After": "1"})
+        return _Resp(
+            200,
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "",
+                            "reasoning_content": 'Thinking... {"summary": "recovered", "edits": []}',
+                        }
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr(_httpx, "post", _fake_post)
+    content, err = _invoke_openai_compat_repair("prompt", "openai/gpt-oss-120b", base_url="https://example.invalid/v1", timeout_sec=15)
+    assert err is None
+    assert len(calls) == 2
+    assert calls[0]["json"]["max_tokens"] == 8192
+    assert content and "recovered" in content
+
+
+
+
+
+def test_closed_loop_repair_fails_fast_on_fatal_http_403_with_rollback(tmp_path: Path, monkeypatch) -> None:
+    """Fatal HTTP 401/403/404 provider errors break after iteration 1 and leave working tree intact."""
+    repo = tmp_path / "fail_fast_403_repo"
+    _init_repo(repo)
+    (repo / "lib.py").write_text("def greet(name: str) -> str:\n    return name\n", encoding="utf-8")
+    (repo / "app.py").write_text("from lib import greet\n\ndef run() -> str:\n    return greet('hi')\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "lib.py").write_text("def greet(name: str, locale: str) -> str:\n    return f'{locale}:{name}'\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "break greet")
+
+    app_orig = (repo / "app.py").read_text(encoding="utf-8")
+
+    class _Resp403:
+        status_code = 403
+        headers: dict[str, str] = {}
+        text = '{"error":{"message":"Access denied."}}'
+
+        def json(self) -> dict[str, object]:
+            return {"error": {"message": "Access denied."}}
+
+    calls = {"count": 0}
+
+    def fake_post(*args, **kwargs):
+        calls["count"] += 1
+        return _Resp403()
+
+    monkeypatch.setenv("ATHENA_AI_API_KEY", "dummy-key")
+    monkeypatch.setattr("athena.ai_providers.httpx.post", fake_post)
+
+    report = run_closed_loop_repair(
+        repo,
+        base_ref="v1",
+        target_ref="HEAD",
+        provider="openai-compat",
+        model="fake-model",
+        base_url="https://example.invalid/v1",
+        apply=True,
+        max_iterations=3,
+        run_tests=False,
+        rollback_on_fail=True,
+    )
+    assert report.status == "error"
+    assert report.error_code == "AI_PROVIDER_EXECUTION_FAILED"
+    assert len(report.iterations) == 1
+    assert calls["count"] == 1
+    assert (repo / "app.py").read_text(encoding="utf-8") == app_orig
+
+
+
+def test_openai_compat_400_max_tokens_fallback_and_length_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HTTP 400 max_tokens error retries at 4096, and finish_reason=length with empty content reports truncation."""
+    from athena.ai_providers import _invoke_openai_compat_repair
+
+    seen_max: list[int] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, text: str, data: dict[str, object] | None = None) -> None:
+            self.status_code = status_code
+            self.text = text
+            self.headers: dict[str, str] = {}
+            self._data = data or {}
+
+        def json(self) -> dict[str, object]:
+            return self._data
+
+    def fake_post(url: str, *, headers: dict[str, str], json: dict[str, object], timeout: float):
+        seen_max.append(int(json["max_tokens"]))  # type: ignore[arg-type]
+        if len(seen_max) == 1:
+            return _FakeResp(400, '{"error":{"message":"max_tokens exceeds model limit 4096"}}')
+        return _FakeResp(
+            200,
+            "{}",
+            {
+                "choices": [
+                    {
+                        "finish_reason": "length",
+                        "message": {"content": "", "reasoning_content": "still thinking..."},
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setenv("ATHENA_AI_API_KEY", "dummy-key")
+    monkeypatch.setattr("athena.ai_providers.httpx.post", fake_post)
+    content, err = _invoke_openai_compat_repair("prompt", "test-model", base_url="https://example.invalid/v1", timeout_sec=10)
+    assert seen_max == [8192, 4096]
+    assert content is None
+    assert err is not None
+    assert "truncated at max_tokens=4096" in err

@@ -12,7 +12,6 @@ import subprocess
 import sys
 from typing import Any
 
-from athena import __version__
 from athena.gates import check_staged, semver_check
 from athena.html_report import render_html_report
 from athena.mcp_config import render_mcp_config, write_mcp_config
@@ -34,9 +33,6 @@ CORAL_DIM = "\033[38;2;170;90;65m"
 CREAM = "\033[38;2;245;235;225m"
 CREAM_BOLD = "\033[1;38;2;245;235;225m"
 MUTED = "\033[38;2;130;130;130m"
-DOT_RED = "\033[38;2;237;106;94m"
-DOT_YELLOW = "\033[38;2;245;191;79m"
-DOT_GREEN = "\033[38;2;98;197;84m"
 GREEN = "\033[38;2;98;197;84m"
 YELLOW = "\033[38;2;245;191;79m"
 RED = "\033[38;2;237;106;94m"
@@ -116,8 +112,6 @@ def print_banner(git_info: dict[str, Any]) -> None:
     """Render Athena retro modular block banner and header."""
     _enable_windows_vt100()
 
-    print()
-    print(f"  {DOT_RED}●{RESET} {DOT_YELLOW}●{RESET} {DOT_GREEN}●{RESET}  {MUTED}athena v{__version__} — local-first change intelligence{RESET}")
     print()
     print(f"  {CORAL}╭─────────────────────────────────╮{RESET}")
     print(f"  {CORAL}│{RESET}  {CREAM_BOLD}✱ Welcome to Athena Studio{RESET}     {CORAL}│{RESET}")

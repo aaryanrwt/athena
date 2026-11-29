@@ -606,9 +606,9 @@ Replaced single-string lookup in `_scan_callers_and_tests_and_docs` with `breaki
 - **Resolution Status**: **RESOLVED**
 
 ### 1. Symptom & Impact
-When running Athena with the newly downloaded Gemma 7B model in Ollama (`gemma:latest`, 5.0 GB disk, 7.8 GB active memory footprint with 256k token vocabulary on a 6 GB VRAM RTX 4050 GPU):
+When running Athena with the newly downloaded Gemma 7B model in Ollama (`gemma:latest`, 5.0 GB disk, 7.8 GB active memory footprint with 256k token vocabulary on a 6 GB VRAM consumer GPU):
 1. Requesting `model="gemma:7b"` passed `check_ollama_model_ready` (which checked `m.startswith(model.split(":")[0])`), but `analyze_changes_with_ollama` sent `"model": "gemma:7b"` to `/api/generate`, resulting in HTTP 404 because the installed tag in Ollama is `"gemma:latest"`.
-2. Requesting `num_ctx=2048, num_predict=768` with `gemma:latest` caused CUDA memory pressure (HTTP 500 on model swap) or slow generation across the 54% GPU / 46% CPU split.
+2. Requesting `num_ctx=2048, num_predict=768` with `gemma:latest` caused CUDA memory pressure (HTTP 500 on model swap) or slow generation under partial GPU/CPU offload.
 3. With `"format": "json"`, `gemma:latest` frequently returned a top-level single story object `{"story_id": "...", "title": "...", ...}` or `{"story": {...}}` rather than `{"stories": [...]}`—and sometimes returned string values instead of 1-element lists for `observed_facts` or `evidence_ids`, causing `parsed.get("stories", [])` to yield `[]`.
 
 ### 2. Root Cause Analysis

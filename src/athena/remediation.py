@@ -18,6 +18,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from athena.ast_analyzer import (
+    StructuralAnalysisResult,
     _PyParamInfo,
     _PySymbolInfo,
     _parse_multilang_symbols_rich,
@@ -44,6 +45,7 @@ from athena.security import (
     is_safe_repo_file,
     redact_model,
     validate_safe_output_path,
+    write_bytes_safely,
     write_text_safely,
 )
 from athena.treesitter_parser import (
@@ -557,7 +559,7 @@ def _extract_multilang_call_spans_fallback(
         i += 1
 
     spans: list[ParsedCallSpan] = []
-    name_pat = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+    name_pat = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*[!?]?)\s*\(")
     for m in name_pat.finditer(source):
         callee = m.group(1)
         if callee not in target_short_names:
@@ -663,12 +665,156 @@ def _extract_multilang_call_spans_fallback(
     return spans
 
 
+def _count_sig_params(sig: str | None, *, short_name: str | None = None) -> int | None:
+    """Count top-level declared parameters inside a function/method signature string."""
+    if not sig or "(" not in sig:
+        return None
+    open_idx = -1
+    if short_name:
+        m = re.search(rf"\b{re.escape(short_name)}\s*(?:<[^()]*>|\[[^()]*\])?\s*\(", sig)
+        if m:
+            open_idx = m.end() - 1
+    if open_idx == -1:
+        start_search = 0
+        stripped = sig.lstrip()
+        if stripped.startswith("func ("):
+            first_open = sig.find("(")
+            d = 0
+            for idx in range(first_open, len(sig)):
+                if sig[idx] == "(":
+                    d += 1
+                elif sig[idx] == ")":
+                    d -= 1
+                    if d == 0:
+                        start_search = idx + 1
+                        break
+        open_idx = sig.find("(", start_search)
+    if open_idx == -1:
+        return None
+
+    depth = 0
+    quote: str | None = None
+    esc = False
+    close_idx = -1
+    for i in range(open_idx, len(sig)):
+        ch = sig[i]
+        if quote:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'", "`"):
+            quote = ch
+        elif ch in "([{<":
+            depth += 1
+        elif ch in ")]}>":
+            depth -= 1
+            if ch == ")" and depth == 0:
+                close_idx = i
+                break
+    if close_idx == -1:
+        return None
+
+    inner = sig[open_idx + 1 : close_idx].strip()
+    if not inner or inner == "void":
+        return 0
+    parts: list[str] = []
+    cur: list[str] = []
+    d_p = d_b = d_br = d_a = 0
+    quote = None
+    esc = False
+    for ch in inner:
+        if quote:
+            cur.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'", "`"):
+            quote = ch
+            cur.append(ch)
+        elif ch == "(":
+            d_p += 1
+            cur.append(ch)
+        elif ch == ")":
+            d_p = max(0, d_p - 1)
+            cur.append(ch)
+        elif ch == "[":
+            d_b += 1
+            cur.append(ch)
+        elif ch == "]":
+            d_b = max(0, d_b - 1)
+            cur.append(ch)
+        elif ch == "{":
+            d_br += 1
+            cur.append(ch)
+        elif ch == "}":
+            d_br = max(0, d_br - 1)
+            cur.append(ch)
+        elif ch == "<":
+            d_a += 1
+            cur.append(ch)
+        elif ch == ">":
+            d_a = max(0, d_a - 1)
+            cur.append(ch)
+        elif ch == "," and d_p == 0 and d_b == 0 and d_br == 0 and d_a == 0:
+            tok = "".join(cur).strip()
+            if tok:
+                parts.append(tok)
+            cur = []
+        else:
+            cur.append(ch)
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    if parts and parts[0].strip() in ("self", "cls", "&self", "&mut self"):
+        parts = parts[1:]
+    return len(parts)
+
+
+def _is_visibility_downgrade(file_path: str, old_short: str, new_short: str) -> bool:
+    """Return True when a candidate rename turns an exported symbol private/unexported."""
+    if file_path.endswith(".go"):
+        return bool(old_short and new_short and old_short[0].isupper() and new_short[0].islower())
+    if file_path.endswith(".py"):
+        return bool(not old_short.startswith("_") and new_short.startswith("_"))
+    return False
+
+
+def _is_compatible_rename_pair(rem: SymbolSignatureChange, add: SymbolSignatureChange) -> bool:
+    """Reject cross-visibility downgrades and incompatible-arity rename matches."""
+    r_short = rem.symbol_name.split("#", 1)[0].split(".")[-1].split("::")[-1]
+    a_short = add.symbol_name.split("#", 1)[0].split(".")[-1].split("::")[-1]
+    if not r_short or not a_short or r_short == a_short:
+        return False
+    if _is_visibility_downgrade(rem.file_path, r_short, a_short):
+        return False
+    old_cnt = _count_sig_params(rem.old_signature, short_name=r_short)
+    new_cnt = _count_sig_params(add.new_signature, short_name=a_short)
+    if old_cnt is not None and new_cnt is not None and old_cnt != new_cnt:
+        return False
+    return True
+
+
 def _detect_symbol_renames(
     symbol_changes: list[SymbolSignatureChange],
 ) -> dict[tuple[str, str], str]:
     """Detect probable 1-to-1 symbol renames within the same file/owner scope."""
     grouped_rem: dict[tuple[str, str, str], list[SymbolSignatureChange]] = {}
     grouped_add: dict[tuple[str, str, str], list[SymbolSignatureChange]] = {}
+
+    def _affix_arity_key(sc: SymbolSignatureChange) -> tuple[int, str, int | None]:
+        short = sc.symbol_name.split("#", 1)[0].split(".")[-1].split("::")[-1]
+        lead_under = len(short) - len(short.lstrip("_"))
+        trail_punct = short[-1] if short.endswith(("!", "?")) else ""
+        sig = sc.old_signature if sc.change_kind == "removed" else sc.new_signature
+        return (lead_under, trail_punct, _count_sig_params(sig, short_name=short))
 
     for sc in symbol_changes:
         q = sc.symbol_name.split("#", 1)[0]
@@ -687,22 +833,54 @@ def _detect_symbol_renames(
         if len(rems) == 1 and len(adds) == 1:
             old_q = rems[0].symbol_name.split("#", 1)[0]
             new_q = adds[0].symbol_name.split("#", 1)[0]
-            if old_q != new_q:
+            if old_q != new_q and _is_compatible_rename_pair(rems[0], adds[0]):
                 renames[(rems[0].file_path, rems[0].symbol_name)] = new_q
                 renames[(rems[0].file_path, old_q)] = new_q
             continue
 
-        # Score similarity when multiple removed/added symbols exist in the same scope
+        # Pair companion methods/symbols inside exact (leading_underscores, !/? suffix, arity) buckets first
+        sub_rem: dict[tuple[int, str, int | None], list[SymbolSignatureChange]] = {}
+        sub_add: dict[tuple[int, str, int | None], list[SymbolSignatureChange]] = {}
+        for rem in rems:
+            sub_rem.setdefault(_affix_arity_key(rem), []).append(rem)
+        for add in adds:
+            sub_add.setdefault(_affix_arity_key(add), []).append(add)
+
+        used_rems: set[int] = set()
         used_adds: set[str] = set()
+        for ak, s_rems in sub_rem.items():
+            s_adds = sub_add.get(ak, [])
+            if len(s_rems) == 1 and len(s_adds) == 1:
+                rem, add = s_rems[0], s_adds[0]
+                old_q = rem.symbol_name.split("#", 1)[0]
+                new_q = add.symbol_name.split("#", 1)[0]
+                r_short = old_q.split(".")[-1].split("::")[-1].lower()
+                a_short = new_q.split(".")[-1].split("::")[-1].lower()
+                ratio = SequenceMatcher(None, r_short, a_short).ratio()
+                if old_q != new_q and new_q not in used_adds and _is_compatible_rename_pair(rem, add) and ratio >= 0.45:
+                    used_rems.add(id(rem))
+                    used_adds.add(new_q)
+                    renames[(rem.file_path, rem.symbol_name)] = new_q
+                    renames[(rem.file_path, old_q)] = new_q
+
+        # Score similarity for remaining unmatched removed/added symbols in the same scope
         candidates: list[tuple[float, SymbolSignatureChange, SymbolSignatureChange]] = []
         for rem in rems:
+            if id(rem) in used_rems:
+                continue
             r_short = rem.symbol_name.split("#", 1)[0].split(".")[-1].split("::")[-1].lower()
+            r_ak = _affix_arity_key(rem)
             scored: list[tuple[float, SymbolSignatureChange]] = []
             for add in adds:
-                a_short = add.symbol_name.split("#", 1)[0].split(".")[-1].split("::")[-1].lower()
+                new_q = add.symbol_name.split("#", 1)[0]
+                if new_q in used_adds or not _is_compatible_rename_pair(rem, add):
+                    continue
+                a_short = new_q.split(".")[-1].split("::")[-1].lower()
                 if a_short == r_short:
                     continue
                 ratio = SequenceMatcher(None, r_short, a_short).ratio()
+                if _affix_arity_key(add) == r_ak:
+                    ratio += 0.1
                 scored.append((ratio, add))
             scored.sort(key=lambda t: t[0], reverse=True)
             if not scored or scored[0][0] < 0.55:
@@ -1015,11 +1193,19 @@ def _build_multilang_caller_fixes(
     new_sym: ParsedMultiLangSymbol | None,
     renamed_to_short: str | None,
     caller_lines: list[str],
+    *,
+    renamed_new_sym: ParsedMultiLangSymbol | None = None,
 ) -> list[FixPatch]:
     """Generate deterministic multi-language caller patches using Tree-sitter or fallback call spans."""
     if not finding.affected_symbol:
         return []
-    old_short = finding.affected_symbol.split("#", 1)[0].split(".")[-1].split("::")[-1]
+    q_clean = finding.affected_symbol.split("#", 1)[0]
+    old_short = q_clean.split(".")[-1].split("::")[-1]
+    owner = (
+        q_clean.rsplit(".", 1)[0]
+        if "." in q_clean
+        else (q_clean.rsplit("::", 1)[0] if "::" in q_clean else (old_sym.owner_type if old_sym is not None else None))
+    )
     if not old_short:
         return []
 
@@ -1038,15 +1224,43 @@ def _build_multilang_caller_fixes(
             span_by_line[sp.start_line] = sp
 
     safe_reps: list[tuple[int, int, str]] = []
-    notes: list[str] = []
+    safe_notes: list[str] = []
+    rev_reps: list[tuple[int, int, str]] = []
+    rev_notes: list[str] = []
     family = finding.language_family or get_language_family(caller_file)
+    def_stem = Path(finding.file_path).stem
+    pkg_stem = Path(finding.file_path).parent.name
 
-    # 1. 1-to-1 symbol rename (safe)
+    # 1. 1-to-1 symbol rename (receiver-guarded & arity-checked)
     if renamed_to_short and renamed_to_short != old_short:
-        for ln, sp in sorted(span_by_line.items()):
-            if raw_bytes[sp.callee_start_byte : sp.callee_end_byte].decode("utf-8", errors="ignore") == old_short:
-                safe_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
-                notes.append(f"`{old_short}` -> `{renamed_to_short}` at L{ln}")
+        arity_compatible = (
+            old_sym is None
+            or renamed_new_sym is None
+            or len(old_sym.params) == len(renamed_new_sym.params)
+        )
+        if arity_compatible:
+            for ln, sp in sorted(span_by_line.items()):
+                if raw_bytes[sp.callee_start_byte : sp.callee_end_byte].decode("utf-8", errors="ignore") != old_short:
+                    continue
+                if renamed_new_sym is not None and (
+                    len(sp.arg_spans) > len(renamed_new_sym.params)
+                    or len(sp.arg_spans) < renamed_new_sym.required_param_count
+                ):
+                    continue
+                if owner is None:
+                    if sp.receiver is None:
+                        safe_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
+                        safe_notes.append(f"`{old_short}` -> `{renamed_to_short}` at L{ln}")
+                    elif sp.receiver in (def_stem, pkg_stem):
+                        rev_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
+                        rev_notes.append(f"module-qualified `{old_short}` -> `{renamed_to_short}` at L{ln}")
+                else:
+                    if sp.receiver == owner:
+                        safe_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
+                        safe_notes.append(f"`{old_short}` -> `{renamed_to_short}` at L{ln}")
+                    elif sp.receiver is not None:
+                        rev_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
+                        rev_notes.append(f"unverified receiver `{sp.receiver}.{old_short}` -> `{renamed_to_short}` at L{ln}")
 
     elif old_sym is not None and new_sym is not None:
         old_pnames = extract_ml_param_names(old_sym.params, family)
@@ -1071,7 +1285,7 @@ def _build_multilang_caller_fixes(
                 for a_s, a_e, lbl in sp.arg_spans:
                     if lbl == r_old and raw_bytes[a_s : a_s + len(r_old.encode("utf-8"))].decode("utf-8", errors="ignore") == r_old:
                         safe_reps.append((a_s, a_s + len(r_old.encode("utf-8")), r_new))
-                        notes.append(f"named arg `{r_old}` -> `{r_new}` at L{caller.line_number}")
+                        safe_notes.append(f"named arg `{r_old}` -> `{r_new}` at L{caller.line_number}")
                         replaced_lbl = True
                         break
                 if replaced_lbl:
@@ -1082,26 +1296,32 @@ def _build_multilang_caller_fixes(
                 last_s, last_e, _ = sp.arg_spans[-1]
                 rem_s, rem_e = _expand_removed_item_span(raw_bytes, last_s, last_e, sp.start_byte, sp.end_byte - 1)
                 safe_reps.append((rem_s, rem_e, ""))
-                notes.append(f"drop trailing removed arg at L{caller.line_number}")
+                safe_notes.append(f"drop trailing removed arg at L{caller.line_number}")
 
-    if not safe_reps:
-        return []
-    edits = _byte_replacements_to_fix_edits(caller_file, caller_source, safe_reps)
-    if not edits:
-        return []
-    return [
-        FixPatch(
-            fix_id=next_fix_id_fn(),
-            finding_id=finding.finding_id,
-            symbol_name=finding.affected_symbol,
-            file_path=caller_file,
-            category="caller_update",
-            applicability="safe",
-            summary=f"Update {family or 'multi-language'} call site(s) in `{caller_file}`: " + "; ".join(notes[:4]),
-            edits=edits,
-            unified_diff=_render_unified_diff(caller_file, caller_lines, edits),
+    patches: list[FixPatch] = []
+    for reps, notes, tier in (
+        (safe_reps, safe_notes, "safe"),
+        (rev_reps, rev_notes, "review_required"),
+    ):
+        if not reps:
+            continue
+        edits = _byte_replacements_to_fix_edits(caller_file, caller_source, reps)
+        if not edits:
+            continue
+        patches.append(
+            FixPatch(
+                fix_id=next_fix_id_fn(),
+                finding_id=finding.finding_id,
+                symbol_name=finding.affected_symbol,
+                file_path=caller_file,
+                category="caller_update",
+                applicability=tier,  # type: ignore[arg-type]
+                summary=f"Update {family or 'multi-language'} call site(s) in `{caller_file}`: " + "; ".join(notes[:4]),
+                edits=edits,
+                unified_diff=_render_unified_diff(caller_file, caller_lines, edits),
+            )
         )
-    ]
+    return patches
 
 
 def _build_forwarding_shim_code(
@@ -1109,8 +1329,12 @@ def _build_forwarding_shim_code(
     old_py_sym: _PySymbolInfo | None,
     old_ml_sym: ParsedMultiLangSymbol | None,
     renamed_to_short: str | None,
+    *,
+    renamed_target_verified: bool = True,
 ) -> tuple[str, str] | None:
-    """Return (shim_source_block, applicability) for removed top-level symbols."""
+    """Return (shim_source_block, applicability) ONLY for verified top-level 1-to-1 function renames."""
+    if not renamed_to_short or not renamed_target_verified:
+        return None
     sym = (finding.affected_symbol or "").split("#", 1)[0]
     if not sym or "." in sym or "::" in sym:
         return None
@@ -1118,29 +1342,20 @@ def _build_forwarding_shim_code(
     family = finding.language_family or get_language_family(fpath)
 
     if fpath.endswith(".py") and old_py_sym is not None:
+        if old_py_sym.symbol_kind not in ("function", "async_function"):
+            return None
         is_async = old_py_sym.symbol_kind == "async_function"
         def_kw = "async def" if is_async else "def"
         await_kw = "await " if is_async else ""
-        if renamed_to_short:
-            shim = (
-                f"{def_kw} {sym}(*args, **kwargs):\n"
-                f"    import warnings\n"
-                f'    warnings.warn("{sym} is deprecated; use {renamed_to_short} instead.", DeprecationWarning, stacklevel=2)\n'
-                f"    return {await_kw}{renamed_to_short}(*args, **kwargs)"
-            )
-            return shim, "safe"
-        raw_sig = old_py_sym.signature_str.strip()
-        # Strip decorators to emit a clean top-level stub
-        sig_line = next((ln for ln in raw_sig.splitlines() if ln.lstrip().startswith(("def ", "async def "))), raw_sig)
         shim = (
-            f"{sig_line}:\n"
+            f"{def_kw} {sym}(*args, **kwargs):\n"
             f"    import warnings\n"
-            f'    warnings.warn("{sym} is deprecated and scheduled for removal.", DeprecationWarning, stacklevel=2)\n'
-            f"    raise NotImplementedError('Provide forwarding target for deprecated `{sym}`')"
+            f'    warnings.warn("{sym} is deprecated; use {renamed_to_short} instead.", DeprecationWarning, stacklevel=2)\n'
+            f"    return {await_kw}{renamed_to_short}(*args, **kwargs)"
         )
-        return shim, "review_required"
+        return shim, "safe"
 
-    if old_ml_sym is not None and renamed_to_short and old_ml_sym.symbol_kind in ("function", "async_function"):
+    if old_ml_sym is not None and old_ml_sym.symbol_kind in ("function", "async_function"):
         param_names = [n for n in extract_ml_param_names(old_ml_sym.params, family) if n]
         args_fwd = ", ".join(param_names) if len(param_names) == len(old_ml_sym.params) else ""
         raw_params = ", ".join(old_ml_sym.params)
@@ -1184,6 +1399,8 @@ def _build_compat_or_migration_guide(
     old_ml_sym: ParsedMultiLangSymbol | None = None,
     renamed_to_short: str | None = None,
     target_lines: list[str] | None = None,
+    *,
+    renamed_target_verified: bool = True,
 ) -> FixPatch | None:
     sym = finding.affected_symbol or Path(finding.file_path).name
     if is_non_api_tooling_file(finding.file_path):
@@ -1203,7 +1420,13 @@ def _build_compat_or_migration_guide(
         )
 
     if finding.change_kind == "removed" and "." not in sym and "::" not in sym:
-        shim_res = _build_forwarding_shim_code(finding, old_py_sym, old_ml_sym, renamed_to_short)
+        shim_res = _build_forwarding_shim_code(
+            finding,
+            old_py_sym,
+            old_ml_sym,
+            renamed_to_short,
+            renamed_target_verified=renamed_target_verified,
+        )
         if shim_res is not None:
             shim_code, app_tier = shim_res
             edits: list[FixEdit] = []
@@ -1259,31 +1482,48 @@ def _build_compat_or_migration_guide(
     )
 
 
-def capture_file_snapshots(repo_root: Path, rel_paths: Iterable[str]) -> dict[str, tuple[bool, str | None]]:
-    """Capture original working-tree file contents before applying mutations."""
-    snapshots: dict[str, tuple[bool, str | None]] = {}
+def capture_file_snapshots(repo_root: Path, rel_paths: Iterable[str]) -> dict[str, tuple[bool, bytes | None]]:
+    """Capture exact raw working-tree bytes before applying mutations."""
+    snapshots: dict[str, tuple[bool, bytes | None]] = {}
     for rel in sorted(set(rel_paths)):
+        norm_rel = rel.replace("\\", "/")
         try:
-            target = validate_safe_output_path(repo_root, rel, overwrite=True)
+            target = validate_safe_output_path(repo_root, norm_rel, overwrite=True)
         except AthenaValidationError:
             continue
         if target.is_file() and is_safe_repo_file(repo_root, target):
-            snapshots[rel] = (True, decode_bytes_safely(target.read_bytes()))
+            snapshots[norm_rel] = (True, target.read_bytes())
         else:
-            snapshots[rel] = (False, None)
+            snapshots[norm_rel] = (False, None)
     return snapshots
 
 
-def restore_file_snapshots(repo_root: Path, snapshots: dict[str, tuple[bool, str | None]]) -> int:
-    """Restore previously snapshotted working-tree contents atomically."""
+def restore_file_snapshots(
+    repo_root: Path,
+    snapshots: dict[str, tuple[bool, bytes | str | None]],
+    *,
+    modified_paths: set[str] | None = None,
+) -> int:
+    """Restore previously snapshotted working-tree contents atomically from raw bytes."""
+    modified_norm = {p.replace("\\", "/") for p in modified_paths} if modified_paths is not None else None
     restored = 0
-    for rel, (existed, text) in snapshots.items():
+    for rel, (existed, payload) in snapshots.items():
+        norm_rel = rel.replace("\\", "/")
+        if modified_norm is not None and norm_rel not in modified_norm:
+            continue
         try:
-            target = validate_safe_output_path(repo_root, rel, overwrite=True)
+            target = validate_safe_output_path(repo_root, norm_rel, overwrite=True)
         except AthenaValidationError:
             continue
-        if existed and text is not None:
-            write_text_safely(target, text, overwrite=True)
+        if existed and payload is not None:
+            raw_bytes = bytes(payload) if isinstance(payload, (bytes, bytearray)) else payload.encode("utf-8")
+            if target.is_file() and is_safe_repo_file(repo_root, target):
+                try:
+                    if target.read_bytes() == raw_bytes:
+                        continue
+                except OSError:
+                    pass
+            write_bytes_safely(target, raw_bytes, overwrite=True)
             restored += 1
         elif not existed and target.is_file() and is_safe_repo_file(repo_root, target):
             target.unlink(missing_ok=True)
@@ -1296,6 +1536,7 @@ def _apply_patches_safely(
     patches: list[FixPatch],
     *,
     include_review_required: bool,
+    touched_files: set[str] | None = None,
 ) -> tuple[int, int]:
     """Apply non-overlapping eligible patches atomically with disk-state verification."""
     eligible = [
@@ -1325,7 +1566,10 @@ def _apply_patches_safely(
                 conflicts_count += 1
             continue
 
-        disk_text = decode_bytes_safely(safe_target.read_bytes())
+        raw_disk = safe_target.read_bytes()
+        has_bom = raw_disk.startswith(b"\xef\xbb\xbf")
+        eol = "\r\n" if b"\r\n" in raw_disk else "\n"
+        disk_text = decode_bytes_safely(raw_disk)
         trailing_nl = disk_text.endswith("\n")
         disk_lines = disk_text.splitlines()
 
@@ -1343,7 +1587,12 @@ def _apply_patches_safely(
                     reason = f"Line span {edit.start_line}-{edit.end_line} out of bounds on disk."
                     break
                 cur_slice = "\n".join(disk_lines[edit.start_line - 1 : edit.end_line])
-                if cur_slice != edit.original_text:
+                orig_expected = (
+                    edit.original_text[1:]
+                    if has_bom and edit.start_line == 1 and edit.original_text.startswith("\ufeff")
+                    else edit.original_text
+                )
+                if cur_slice != orig_expected:
                     has_conflict = True
                     reason = "Disk contents changed since analyzed revision (stale line span)."
                     break
@@ -1367,10 +1616,18 @@ def _apply_patches_safely(
         if accepted_edits:
             updated_lines = list(disk_lines)
             for edit in sorted(accepted_edits, key=lambda e: (e.start_line, e.end_line), reverse=True):
-                repl = edit.replacement_text.splitlines() if edit.replacement_text != "" else []
+                repl_text = (
+                    edit.replacement_text[1:]
+                    if has_bom and edit.start_line == 1 and edit.replacement_text.startswith("\ufeff")
+                    else edit.replacement_text
+                )
+                repl = repl_text.splitlines() if repl_text != "" else []
                 updated_lines[edit.start_line - 1 : edit.end_line] = repl
-            new_text = "\n".join(updated_lines) + ("\n" if trailing_nl and updated_lines else "")
-            write_text_safely(safe_target, new_text, overwrite=True)
+            new_text = eol.join(updated_lines) + (eol if trailing_nl and updated_lines else "")
+            out_bytes = (b"\xef\xbb\xbf" if has_bom else b"") + new_text.encode("utf-8")
+            write_bytes_safely(safe_target, out_bytes, overwrite=True)
+            if touched_files is not None:
+                touched_files.add(rel_path.replace("\\", "/"))
             for p in accepted_patches:
                 p.applied = True
                 applied_count += 1
@@ -1426,27 +1683,32 @@ def generate_fix_plan(
     apply: bool = False,
     include_review_required: bool = False,
     include_low_confidence: bool = False,
+    _extraction: RawRangeExtraction | None = None,
+    _structural: StructuralAnalysisResult | None = None,
 ) -> FixPlanReport:
     """Plan and optionally apply deterministic patches for breaking changes and doc drift."""
-    try:
-        extraction = extract_revision_range_data(
-            repo_path_input=repo_path,
-            base_ref=base_ref,
-            target_ref=target_ref,
-            max_commits=100,
-        )
-    except AthenaValidationError as exc:
-        return FixPlanReport(
-            status="error",
-            repo_path=str(repo_path),
-            base_ref=str(base_ref),
-            target_ref=str(target_ref),
-            dry_run=not apply,
-            error_code=exc.code,
-            error_message=exc.message,
-        )
+    if _extraction is not None:
+        extraction = _extraction
+    else:
+        try:
+            extraction = extract_revision_range_data(
+                repo_path_input=repo_path,
+                base_ref=base_ref,
+                target_ref=target_ref,
+                max_commits=100,
+            )
+        except AthenaValidationError as exc:
+            return FixPlanReport(
+                status="error",
+                repo_path=str(repo_path),
+                base_ref=str(base_ref),
+                target_ref=str(target_ref),
+                dry_run=not apply,
+                error_code=exc.code,
+                error_message=exc.message,
+            )
 
-    structural = run_structural_code_analysis(extraction)
+    structural = _structural if _structural is not None else run_structural_code_analysis(extraction)
     findings = list(structural.deterministic_breaking_findings)
     if not include_low_confidence:
         findings = [f for f in findings if f.confidence != "low"]
@@ -1493,6 +1755,17 @@ def generate_fix_plan(
         new_py_sym = new_py_cache.get(finding.file_path, {}).get(sym_name) if is_py else None
         old_ml_sym = None if is_py else old_ml_cache.get(finding.file_path, {}).get(sym_name)
         new_ml_sym = None if is_py else new_ml_cache.get(finding.file_path, {}).get(sym_name)
+        renamed_new_py = new_py_cache.get(finding.file_path, {}).get(renamed_qname) if (is_py and renamed_qname) else None
+        renamed_new_ml = new_ml_cache.get(finding.file_path, {}).get(renamed_qname) if (not is_py and renamed_qname) else None
+        renamed_target_verified = (
+            bool(renamed_new_py is not None and renamed_new_py.symbol_kind in ("function", "async_function"))
+            if is_py
+            else bool(
+                renamed_new_ml is not None
+                and renamed_new_ml.symbol_kind in ("function", "async_function")
+                and (old_ml_sym is None or len(old_ml_sym.params) == len(renamed_new_ml.params))
+            )
+        )
 
         produced_for_finding = False
         t_lines = _get_target_lines(extraction, finding.file_path, line_cache)
@@ -1536,7 +1809,7 @@ def generate_fix_plan(
                     clist,
                     old_py_sym,
                     new_py_sym,
-                    renamed_short,
+                    renamed_short if renamed_new_py is not None else None,
                     c_lines,
                 )
             else:
@@ -1549,6 +1822,7 @@ def generate_fix_plan(
                     new_ml_sym,
                     renamed_short,
                     c_lines,
+                    renamed_new_sym=renamed_new_ml,
                 )
             if c_patches:
                 patches.extend(c_patches)
@@ -1563,6 +1837,7 @@ def generate_fix_plan(
                 old_ml_sym=old_ml_sym,
                 renamed_to_short=renamed_short,
                 target_lines=t_lines,
+                renamed_target_verified=renamed_target_verified,
             )
             if guide_patch is not None:
                 patches.append(guide_patch)

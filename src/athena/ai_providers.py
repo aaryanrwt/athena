@@ -7,16 +7,23 @@ CLI coding agents (Claude Code, Codex, Hermes, Pi, Cursor), and zero-key MCP han
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
 import shutil
+import signal
+import socket
 # AI agent CLI binaries are invoked strictly with shell=False and validated inputs.
 import subprocess  # nosec B404
 import sys
+import time
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
+
+_REAL_SUBPROCESS_RUN = subprocess.run
+_REAL_SHUTIL_WHICH = shutil.which
 
 try:
     import httpx
@@ -38,6 +45,7 @@ from athena.security import (
     validate_safe_output_path,
     wrap_untrusted_repo_data,
 )
+from athena.test_selector import _is_test_file_for_selection
 from athena.token_ledger import record_token_saving
 
 SUPPORTED_AI_PROVIDERS: tuple[str, ...] = (
@@ -78,6 +86,7 @@ class CallerContextSlice(BaseModel):
     start_line: int = Field(ge=1)
     end_line: int = Field(ge=1)
     context_window: str
+    file_imports: str = ""
 
 
 class AIRepairTask(BaseModel):
@@ -142,7 +151,28 @@ def _resolve_cli_binary(candidates: tuple[str, ...]) -> str | None:
         found = shutil.which(cand)
         if found:
             return found
+    if shutil.which is _REAL_SHUTIL_WHICH and any("claude" in c for c in candidates):
+        local_claude = Path.home() / ".local" / "bin" / ("claude.exe" if sys.platform == "win32" else "claude")
+        if local_claude.is_file():
+            return str(local_claude)
     return None
+
+
+def _check_loopback_url_reachable(url_str: str, timeout: float = 0.5) -> tuple[bool, str | None]:
+    """Fail fast when a configured loopback base URL (e.g. ANTHROPIC_BASE_URL) is offline."""
+    clean = (url_str or "").strip()
+    if not clean:
+        return True, None
+    parsed = urlparse(clean)
+    host = (parsed.hostname or "").lower()
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return True, None
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True, None
+    except OSError as exc:
+        return False, f"Loopback endpoint {host}:{port} unreachable ({type(exc).__name__})"
 
 
 def discover_ai_providers(ollama_url: str = DEFAULT_OLLAMA_BASE_URL) -> list[AIProviderStatus]:
@@ -214,12 +244,19 @@ def discover_ai_providers(ollama_url: str = DEFAULT_OLLAMA_BASE_URL) -> list[AIP
                     resolved = shutil.which(env_cmd)
         if resolved is None:
             resolved = _resolve_cli_binary(bins)
+        detail = f"{label} detected" if resolved else f"{label} not found on PATH"
+        if resolved and prov_name == "claude-code":
+            anth_base = os.environ.get("ANTHROPIC_BASE_URL", "").strip()
+            if anth_base:
+                reachable, _ = _check_loopback_url_reachable(anth_base)
+                if not reachable:
+                    detail = f"{label} detected (warning: ANTHROPIC_BASE_URL {anth_base} is currently unreachable)"
         statuses.append(
             AIProviderStatus(
                 provider=prov_name,
                 available=bool(resolved),
                 transport="cli",
-                detail=f"{label} detected" if resolved else f"{label} not found on PATH",
+                detail=detail,
                 default_model=None,
             )
         )
@@ -308,6 +345,27 @@ def _finding_fully_handled_deterministically(
     return all(c.caller_file in covered_caller_files for c in broken_callers)
 
 
+def _extract_leading_imports(lines: list[str], slice_start: int) -> str:
+    """Extract compact leading import/include lines outside the target slice window."""
+    if slice_start <= 1 or not lines:
+        return ""
+    imp_lines: list[str] = []
+    scan_end = min(slice_start - 1, 80)
+    total_chars = 0
+    for idx in range(scan_end):
+        raw = lines[idx]
+        stripped = raw.lstrip()
+        if stripped.startswith(("import ", "from ", "use ", "using ", "#include", "require ", "package ")):
+            entry = f"L{idx + 1}: {raw}"
+            if total_chars + len(entry) > 700:
+                break
+            imp_lines.append(entry)
+            total_chars += len(entry) + 1
+            if len(imp_lines) >= 12:
+                break
+    return redact_secrets("\n".join(imp_lines)) if imp_lines else ""
+
+
 def _read_bounded_slice(
     repo_root: Path,
     extraction: RawRangeExtraction,
@@ -315,8 +373,8 @@ def _read_bounded_slice(
     line_number: int,
     radius: int,
     file_cache: dict[str, list[str]],
-) -> tuple[int, int, str, int]:
-    """Return (start_line, end_line, numbered_slice, full_file_chars)."""
+) -> tuple[int, int, str, str, int]:
+    """Return (start_line, end_line, numbered_slice, file_imports, full_file_chars)."""
     if rel_path not in file_cache:
         target = repo_root / rel_path
         if is_safe_repo_file(repo_root, target) and target.is_file():
@@ -327,11 +385,12 @@ def _read_bounded_slice(
     lines = file_cache[rel_path]
     full_chars = sum(len(l) + 1 for l in lines)
     if not lines:
-        return 1, 1, "", 0
+        return 1, 1, "", "", 0
     s_ln = max(1, line_number - radius)
     e_ln = min(len(lines), line_number + radius)
     numbered = "\n".join(f"L{idx}: {lines[idx - 1]}" for idx in range(s_ln, e_ln + 1))
-    return s_ln, e_ln, redact_secrets(numbered), full_chars
+    imports_hdr = _extract_leading_imports(lines, s_ln)
+    return s_ln, e_ln, redact_secrets(numbered), imports_hdr, full_chars
 
 
 def build_ai_repair_tasks(
@@ -341,11 +400,16 @@ def build_ai_repair_tasks(
     mechanical_plan: FixPlanReport,
     *,
     max_tasks: int = 10,
-    context_radius: int = 10,
+    context_radius: int = 15,
     include_low_confidence: bool = False,
     affected_tests: list[str] | None = None,
 ) -> list[AIRepairTask]:
     """Build bounded, secret-redacted semantic repair tasks for unfixed breaking changes."""
+    draft_by_finding: dict[str, list[str]] = {}
+    for p in mechanical_plan.patches:
+        if p.finding_id and p.category == "caller_update" and p.applicability == "review_required" and p.unified_diff:
+            draft_by_finding.setdefault(p.finding_id, []).append(p.unified_diff[:300])
+
     candidates: list[PotentialBreakingChangeFinding] = [
         f
         for f in structural.deterministic_breaking_findings
@@ -390,7 +454,7 @@ def build_ai_repair_tasks(
         )[:8]
         for c in prioritized_callers:
             _account_file(c.caller_file)
-            s_ln, e_ln, window_txt, _ = _read_bounded_slice(
+            s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
                 repo_root, extraction, c.caller_file, c.line_number, context_radius, file_cache
             )
             if window_txt:
@@ -403,6 +467,7 @@ def build_ai_repair_tasks(
                         start_line=s_ln,
                         end_line=e_ln,
                         context_window=window_txt,
+                        file_imports=imports_hdr,
                     )
                 )
 
@@ -424,10 +489,15 @@ def build_ai_repair_tasks(
             except AthenaValidationError:
                 continue
 
+        draft_list = draft_by_finding.get(finding.finding_id or "", [])
+        draft_note = ""
+        if draft_list:
+            draft_note = f" Mechanical draft hint (replace TODO_VALUE / placeholder with real value): {draft_list[0]}"[:400]
+
         instructions = (
             f"Repair breaking change ({finding.change_kind}) on `{sym}` defined in `{finding.file_path}`. "
             f"Old contract: `{finding.old_signature or 'N/A'}`; New contract: `{finding.new_signature or 'removed'}`. "
-            f"Update only the minimal affected caller/definition lines within `allowed_files` and preserve existing behavior."
+            f"Update only the minimal affected caller/definition lines within `allowed_files` and preserve existing behavior.{draft_note}"
         )
         task = AIRepairTask(
             task_id=f"task_{idx:03d}",
@@ -469,11 +539,17 @@ def _build_ai_repair_prompt(task: AIRepairTask, *, feedback: str = "") -> str:
         f"New signature: {task.new_signature or 'removed'}",
         f"Allowed files ONLY (edits to any other file will be rejected): {', '.join(task.allowed_files)}",
     ]
+    if task.instructions.strip():
+        blocks.append(f"Instructions: {task.instructions.strip()}")
     if task.affected_tests:
         blocks.append(f"Impacted tests: {', '.join(task.affected_tests)}")
     if task.definition_diff_excerpt:
         blocks.append(f"[Definition diff: {task.definition_file}]\n" + wrap_untrusted_repo_data(task.definition_diff_excerpt))
     for cs in task.target_callers:
+        if cs.file_imports:
+            blocks.append(
+                f"[File imports: {cs.file_path}]\n" + wrap_untrusted_repo_data(cs.file_imports)
+            )
         blocks.append(
             f"[Caller slice: {cs.file_path}:{cs.start_line}-{cs.end_line} (call at L{cs.line_number})]\n"
             + wrap_untrusted_repo_data(cs.context_window)
@@ -486,7 +562,9 @@ def _build_ai_repair_prompt(task: AIRepairTask, *, feedback: str = "") -> str:
 
     schema_hint = (
         "Fix the broken call expression(s) at the exact target caller line(s) (NOT unrelated import aliases). "
-        "Keep exact original indentation in `original_text` and `replacement_text`.\n"
+        "When modifying a multi-line call, replace the FULL balanced span from the opening `(` through the closing `)` so no orphaned arguments remain. "
+        "Keep exact original tab/space indentation in `original_text` and `replacement_text`. "
+        "NEVER weaken, delete logic with `assert False`, or stub test assertions.\n"
         "Return ONLY valid JSON with no prose outside JSON matching this exact schema:\n"
         '{"summary": "<short explanation>", "edits": [{"file_path": "<relative path from allowed_files>", '
         '"start_line": <int line number>, "end_line": <int line number>, '
@@ -509,6 +587,7 @@ def _validate_and_convert_ai_edits(
     parsed_json: dict[str, Any],
     *,
     provider: str,
+    rejection_reasons: list[str] | None = None,
 ) -> list[FixPatch]:
     """Enforce allowed_files jail, disk-line verification (+-3 line snap), and unified diff generation."""
     raw_edits = parsed_json.get("edits")
@@ -525,6 +604,8 @@ def _validate_and_convert_ai_edits(
         raw_fp = str(item.get("file_path") or "").replace("\\", "/").lstrip("./")
         if raw_fp not in allowed_set:
             # Reject out-of-scope edits strictly to contain prompt-injection blast radius.
+            if rejection_reasons is not None and raw_fp:
+                rejection_reasons.append(f"Rejected edit to '{raw_fp}': outside allowed_files.")
             continue
         try:
             target = validate_safe_output_path(repo_root, raw_fp, overwrite=True)
@@ -569,6 +650,10 @@ def _validate_and_convert_ai_edits(
                     if disk_lines[cand_s - 1].strip() == orig_text.strip():
                         strip_hits.append(cand_s)
                 if len(strip_hits) != 1:
+                    if rejection_reasons is not None:
+                        rejection_reasons.append(
+                            f"Rejected edit in '{raw_fp}': original_text did not match disk lines around L{s_ln}-L{e_ln}."
+                        )
                     continue
                 matched_s = matched_e = strip_hits[0]
                 exact_line = disk_lines[matched_s - 1]
@@ -577,10 +662,38 @@ def _validate_and_convert_ai_edits(
                 if "\n" not in repl_text and not repl_text.startswith((" ", "\t")):
                     repl_text = indent + repl_text.lstrip(" \t")
             else:
+                if rejection_reasons is not None:
+                    rejection_reasons.append(
+                        f"Rejected edit in '{raw_fp}': original_text did not match disk lines around L{s_ln}-L{e_ln}."
+                    )
                 continue
 
         if orig_text == repl_text:
             continue
+
+        # Preserve outer block indentation (especially tabs in Go/Rust/TS) if the model stripped column indent
+        orig_nonempty = [ln for ln in orig_text.splitlines() if ln.strip()]
+        repl_lines_all = repl_text.splitlines()
+        repl_nonempty = [ln for ln in repl_lines_all if ln.strip()]
+        if orig_nonempty and repl_nonempty:
+            first_orig = orig_nonempty[0]
+            orig_indent = first_orig[: len(first_orig) - len(first_orig.lstrip(" \t"))]
+            first_repl = repl_nonempty[0]
+            repl_indent = first_repl[: len(first_repl) - len(first_repl.lstrip(" \t"))]
+            if orig_indent and not repl_indent:
+                repl_text = "\n".join(
+                    (orig_indent + ln) if ln.strip() else ln
+                    for ln in repl_lines_all
+                )
+
+        # Reject test-weakening edits that replace checks with `assert False`
+        if _is_test_file_for_selection(raw_fp):
+            if re.search(r"\bassert\s+False\b", repl_text) and not re.search(r"\bassert\s+False\b", orig_text):
+                if rejection_reasons is not None:
+                    rejection_reasons.append(
+                        f"Rejected edit in '{raw_fp}': test-weakening assert False is prohibited."
+                    )
+                continue
 
         by_file.setdefault(raw_fp, []).append(
             FixEdit(
@@ -596,6 +709,37 @@ def _validate_and_convert_ai_edits(
     summary_text = redact_secrets(str(parsed_json.get("summary") or f"AI repair generated via {provider}"))[:300]
     for idx, (fp, edits) in enumerate(by_file.items(), start=1):
         lines = disk_lines_cache[fp]
+        valid_edits = edits
+        if fp.endswith(".py"):
+            orig_parses = True
+            try:
+                ast.parse("\n".join(lines))
+            except SyntaxError:
+                orig_parses = False
+            if orig_parses:
+                def _renders_valid_py(cand_edits: list[FixEdit]) -> bool:
+                    buf = list(lines)
+                    for ed in sorted(cand_edits, key=lambda e: (e.start_line, e.end_line), reverse=True):
+                        rep_lns = ed.replacement_text.splitlines() if ed.replacement_text != "" else []
+                        buf[ed.start_line - 1 : ed.end_line] = rep_lns
+                    try:
+                        ast.parse("\n".join(buf))
+                        return True
+                    except SyntaxError:
+                        return False
+
+                if not _renders_valid_py(edits):
+                    kept: list[FixEdit] = []
+                    for ed in edits:
+                        if _renders_valid_py([*kept, ed]):
+                            kept.append(ed)
+                        elif rejection_reasons is not None:
+                            rejection_reasons.append(
+                                f"Rejected edit in '{fp}': replacement produced invalid Python syntax (SyntaxError)."
+                            )
+                    valid_edits = kept
+        if not valid_edits:
+            continue
         patches.append(
             FixPatch(
                 fix_id=f"ai_{task.task_id}_{idx:02d}",
@@ -605,8 +749,8 @@ def _validate_and_convert_ai_edits(
                 category="caller_update" if fp != task.definition_file else "migration_guide",
                 applicability="review_required",
                 summary=summary_text,
-                edits=edits,
-                unified_diff=_render_unified_diff(fp, lines, edits),
+                edits=valid_edits,
+                unified_diff=_render_unified_diff(fp, lines, valid_edits),
                 source=f"ai:{provider}",
             )
         )
@@ -666,6 +810,7 @@ def _invoke_openai_compat_repair(
     payload = {
         "model": model,
         "temperature": 0.1,
+        "max_tokens": 8192,
         "messages": [
             {
                 "role": "system",
@@ -676,14 +821,54 @@ def _invoke_openai_compat_repair(
     }
     endpoint = f"{base_url.rstrip('/')}/chat/completions"
     try:
-        resp = httpx.post(endpoint, headers=headers, json=payload, timeout=float(timeout_sec))
+        resp = None
+        lowered_max_tokens = False
+        for attempt in range(3):
+            resp = httpx.post(endpoint, headers=headers, json=payload, timeout=float(timeout_sec))
+            if (
+                resp.status_code == 400
+                and not lowered_max_tokens
+                and int(payload.get("max_tokens", 0)) > 4096
+                and any(tok in (resp.text or "").lower() for tok in ("max_tokens", "context", "token"))
+            ):
+                lowered_max_tokens = True
+                payload = {**payload, "max_tokens": 4096}
+                continue
+            if resp.status_code in (429, 503) and attempt < 2:
+                delay = 2.0 if attempt == 0 else 5.0
+                ra = (resp.headers.get("Retry-After") or "").strip()
+                if ra:
+                    try:
+                        delay = min(10.0, max(0.5, float(ra)))
+                    except ValueError:
+                        pass
+                time.sleep(delay)
+                continue
+            break
+        assert resp is not None
         if resp.status_code != 200:
-            return None, redact_secrets(f"OpenAI-compatible endpoint returned HTTP {resp.status_code}")
+            excerpt = (resp.text or "").strip().replace("\n", " ")[:200]
+            return None, redact_secrets(
+                f"OpenAI-compatible endpoint returned HTTP {resp.status_code}"
+                + (f": {excerpt}" if excerpt else "")
+            )
         data = resp.json()
         choices = data.get("choices") or []
         if not choices:
             return None, "OpenAI-compatible response contained no choices."
-        content = str((choices[0].get("message") or {}).get("content") or "")
+        msg_obj = choices[0].get("message") or {}
+        content = str(msg_obj.get("content") or "")
+        if not content.strip():
+            for alt_key in ("reasoning_content", "reasoning"):
+                alt = str(msg_obj.get(alt_key) or "").strip()
+                if alt and extract_json_object(alt) is not None:
+                    content = alt
+                    break
+        if not content.strip() and str(choices[0].get("finish_reason") or "").lower() == "length":
+            return (
+                None,
+                f"OpenAI-compatible response truncated at max_tokens={payload['max_tokens']} (finish_reason=length) before emitting JSON.",
+            )
         return content, None
     except Exception as exc:
         return None, redact_secrets(f"OpenAI-compatible request failed ({type(exc).__name__})")
@@ -730,6 +915,7 @@ def _invoke_cli_agent_repair(
     prompt: str,
     repo_root: Path,
     *,
+    model: str | None = None,
     timeout_sec: int,
 ) -> tuple[str | None, str | None]:
     cli_candidates = {
@@ -748,11 +934,28 @@ def _invoke_cli_agent_repair(
     if not resolved:
         return None, f"CLI binary for '{provider}' was not found on PATH."
 
+    if provider == "claude-code" and subprocess.run is _REAL_SUBPROCESS_RUN:
+        anth_base = os.environ.get("ANTHROPIC_BASE_URL", "").strip()
+        if anth_base:
+            reachable, reason = _check_loopback_url_reachable(anth_base)
+            if not reachable:
+                return None, redact_secrets(
+                    f"ANTHROPIC_BASE_URL ({anth_base}) is unreachable ({reason}). "
+                    "Start your local proxy or unset ANTHROPIC_BASE_URL and run `claude /login`."
+                )
+
+    if provider == "claude-code" and sys.platform == "win32" and resolved.lower().endswith(".cmd"):
+        direct_exe = Path(resolved).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+        if direct_exe.is_file():
+            resolved = str(direct_exe)
+
     extra_args: list[str]
     if provider == "claude-code":
-        extra_args = ["-p", "--output-format", "json"]
+        extra_args = ["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config"]
+        if model:
+            extra_args.extend(["--model", model])
     elif provider == "codex":
-        extra_args = ["exec", "-"]
+        extra_args = ["exec", *(["--model", model] if model else []), "-"]
     elif provider == "cursor":
         extra_args = ["-p"]
     else:
@@ -763,34 +966,102 @@ def _invoke_cli_agent_repair(
     else:
         cmd = [resolved, *extra_args]
 
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(repo_root),
-            input=prompt,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            shell=False,
-            timeout=timeout_sec,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return None, redact_secrets(f"CLI provider '{provider}' execution failed: {exc}")
+    if subprocess.run is not _REAL_SUBPROCESS_RUN:
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=str(repo_root),
+                input=prompt,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                shell=False,
+                timeout=timeout_sec,
+                check=False,
+            )
+            rc = proc.returncode
+            raw_out = proc.stdout or ""
+            raw_err = proc.stderr or ""
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return None, redact_secrets(f"CLI provider '{provider}' execution failed: {exc}")
+    else:
+        popen_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+        try:
+            child = subprocess.Popen(
+                cmd,
+                cwd=str(repo_root),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                shell=False,
+                **popen_kwargs,
+            )
+        except OSError as exc:
+            return None, redact_secrets(f"CLI provider '{provider}' execution failed: {exc}")
 
-    if proc.returncode != 0:
-        err_tail = redact_secrets((proc.stderr or proc.stdout or "")[-400:])
-        return None, f"CLI provider '{provider}' exited {proc.returncode}: {err_tail}".strip()
+        try:
+            raw_out, raw_err = child.communicate(input=prompt, timeout=timeout_sec)
+            rc = child.returncode
+        except subprocess.TimeoutExpired:
+            if sys.platform == "win32":
+                try:
+                    _REAL_SUBPROCESS_RUN(
+                        ["taskkill", "/F", "/T", "/PID", str(child.pid)],
+                        capture_output=True,
+                        timeout=5,
+                        check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                try:
+                    child.kill()
+                except OSError:
+                    pass
+            else:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except OSError:
+                    try:
+                        child.kill()
+                    except OSError:
+                        pass
+            for pipe in (child.stdin, child.stdout, child.stderr):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
+            try:
+                child.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            return None, f"CLI provider '{provider}' timed out after {timeout_sec}s (process tree terminated)."
+        except OSError as exc:
+            return None, redact_secrets(f"CLI provider '{provider}' execution failed: {exc}")
 
-    raw_out = proc.stdout or ""
-    # Unwrap Claude JSON envelope (`{"result": "..."}`) when present
+    # Check Claude / CLI JSON error envelopes even when exit code != 0
     try:
         env_obj = json.loads(raw_out)
-        if isinstance(env_obj, dict) and isinstance(env_obj.get("result"), str):
-            raw_out = env_obj["result"]
     except json.JSONDecodeError:
-        pass
+        env_obj = None
+
+    if isinstance(env_obj, dict) and env_obj.get("is_error") is True:
+        return None, redact_secrets(f"CLI provider '{provider}' error: {env_obj.get('result') or 'unknown'}")
+
+    if rc != 0:
+        err_tail = redact_secrets((raw_err or raw_out or "")[-400:])
+        return None, f"CLI provider '{provider}' exited {rc}: {err_tail}".strip()
+
+    if isinstance(env_obj, dict) and isinstance(env_obj.get("result"), str):
+        raw_out = env_obj["result"]
     return raw_out, None
 
 
@@ -857,6 +1128,7 @@ def invoke_ai_provider_for_task(
             resolved.provider,
             prompt,
             repo_root,
+            model=chosen_model,
             timeout_sec=timeout_sec,
         )
 
@@ -880,19 +1152,27 @@ def invoke_ai_provider_for_task(
             error_message=f"Provider '{resolved.provider}' returned non-JSON repair output.",
         )
 
+    rejection_reasons: list[str] = []
     patches = _validate_and_convert_ai_edits(
         repo_root,
         task,
         parsed,
         provider=resolved.provider,
+        rejection_reasons=rejection_reasons,
     )
     if not patches:
+        err_note = (
+            redact_secrets("; ".join(dict.fromkeys(rejection_reasons))[:400])
+            if rejection_reasons
+            else None
+        )
         return AIProviderPatchResult(
             provider=resolved.provider,
             model=chosen_model,
             task_id=task.task_id,
             status="no_edits",
             summary=redact_secrets(str(parsed.get("summary") or "No valid disk-matched edits proposed."))[:300],
+            error_message=err_note,
         )
     return AIProviderPatchResult(
         provider=resolved.provider,

@@ -198,13 +198,21 @@ def validate_safe_output_path(
     return resolved_target
 
 
-def write_text_safely(target: Path, content: str, overwrite: bool = False) -> None:
-    """Write UTF-8 text without overwrite races or hard-link mutation."""
+def _atomic_write_safely(
+    target: Path,
+    payload: bytes | str,
+    *,
+    overwrite: bool = False,
+) -> None:
+    """Write raw bytes or UTF-8 text atomically without overwrite races or hard-link mutation."""
+    is_bytes = isinstance(payload, (bytes, bytearray))
     target.parent.mkdir(parents=True, exist_ok=True)
+    open_kwargs: dict[str, Any] = {} if is_bytes else {"encoding": "utf-8", "newline": "\n"}
     if not overwrite:
+        mode = "xb" if is_bytes else "x"
         try:
-            with target.open("x", encoding="utf-8", newline="\n") as handle:
-                handle.write(content)
+            with target.open(mode, **open_kwargs) as handle:
+                handle.write(bytes(payload) if is_bytes else payload)
                 handle.flush()
                 os.fsync(handle.fileno())
             return
@@ -221,16 +229,15 @@ def write_text_safely(target: Path, content: str, overwrite: bool = False) -> No
     tmp_name: str | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
+            mode="wb" if is_bytes else "w",
             prefix=f".{target.name}.",
             suffix=".tmp",
             dir=target.parent,
             delete=False,
+            **open_kwargs,
         ) as handle:
             tmp_name = handle.name
-            handle.write(content)
+            handle.write(bytes(payload) if is_bytes else payload)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_name, target)
@@ -241,6 +248,16 @@ def write_text_safely(target: Path, content: str, overwrite: bool = False) -> No
                 Path(tmp_name).unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def write_bytes_safely(target: Path, content: bytes, overwrite: bool = False) -> None:
+    """Write raw bytes atomically without line-ending or BOM mutation."""
+    _atomic_write_safely(target, bytes(content), overwrite=overwrite)
+
+
+def write_text_safely(target: Path, content: str, overwrite: bool = False) -> None:
+    """Write UTF-8 text without overwrite races or hard-link mutation."""
+    _atomic_write_safely(target, content, overwrite=overwrite)
 
 
 def shannon_entropy(text: str) -> float:

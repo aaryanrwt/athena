@@ -35,7 +35,7 @@ Verified Terminal Output:
     "short_hash": "48e9afc",
     "author_name": "Athena Demo",
     "author_email": "demo@athena.local",
-    "authored_date": "2026-10-17T00:02:28+05:30",
+    "authored_date": "2026-10-16T18:32:28Z",
     "subject": "fix(orders): validate non-empty user_id in checkout_order",
     "changed_files": [
       "poetry.lock",
@@ -336,13 +336,13 @@ athena graph . --query "breaking change ast"
 
 Builds/queries `.athena/graph.json` with trigram+IDF scoring, hub-guarded BFS, deterministic community clusters, and CUDA/TeX/TS-barrel/PHP unknown tracking.
 
-### 14. Predictive Test Selection (`v1.3.1+`)
+### 14. Predictive Test Selection (`v1.3.1+`, expanded `v1.4.0`)
 
 ```bash
 athena affected-tests . --base main --target HEAD --offset 0 --limit 25
 ```
 
-Maps changed symbols and callers directly to impacted `pytest`, Playwright (`.spec.ts`/`.e2e.ts`), and unit test files, with bounded pagination (`has_more`, `partial`).
+Ranks unit and E2E test files across all 14 languages using diff tokens, IDF weighting, 1-hop caller propagation (even standalone when changing an API file whose callers are covered by tests), fixture/source-helper exclusions, and bounded pagination (`has_more`, `partial`).
 
 ### 15. Technical Debt Ledger (`v1.3.0+`)
 
@@ -352,15 +352,7 @@ athena debt . --offset 0 --limit 25
 
 Finds `# shortcut: <limit>, <when to upgrade>` markers bound to enclosing AST symbols, with bounded pagination.
 
-### 16. Agent Setup Installer (`v1.3.0+`)
-
-```bash
-athena install --agent claude-code
-```
-
-Installs Athena skills/hooks cleanly for `hermes`, `openclaw`, `claude-code`, `codex`, `cursor`, and `pi`.
-
-### 17. Optional Hybrid Rust Acceleration (`v1.3.1+`)
+### 16. Optional Hybrid Rust Acceleration (`v1.3.1+`)
 
 ```bash
 python scripts/build_rust_accel.py
@@ -369,7 +361,7 @@ FAST_ANYTHING_DISABLE=1 athena graph . --query "auth"
 
 Builds `.fast/ports/*` PyO3 extensions into `.fast/lib/` (transparently falls back to pure Python when unbuilt or when `FAST_ANYTHING_DISABLE=1` is set).
 
-### 18. Cross-Process Evidence Paging, Scoped MCP Server & Diagnostics (`v1.3.2+`, updated `v1.4.0`)
+### 17. Cross-Process Evidence Paging, Scoped MCP Server & Diagnostics (`v1.3.2+`, updated `v1.4.0`)
 
 ```bash
 # Optional: enable Tree-sitter AST parsing across 14 non-Python languages
@@ -389,7 +381,7 @@ athena mcp --transport streamable-http --host 127.0.0.1 --port 8765 --read-only
 
 Persists `ev_<sha256>` evidence bundles atomically under `~/.athena/evidence` (or `$ATHENA_EVIDENCE_DIR`) and exposes 6 MCP Resources/Templates (`athena://server/capabilities`, `athena://repo/map`, `athena://gain/summary`, `athena://evidence/recent`, `athena://ai/providers`, and template `athena://evidence/{evidence_id}`) and 4 Guided Prompts (`pre_merge_audit`, `release_readiness_review`, `codebase_onboarding`, `guided_breaking_fix`).
 
-### 19. Deterministic Multi-Language Auto-Fix Plan & Patch Application (`v1.3.3+`, expanded `v1.4.0`)
+### 18. Deterministic Multi-Language Auto-Fix Plan & Patch Application (`v1.3.3+`, expanded `v1.4.0`)
 
 ```bash
 # Preview unified diffs (default dry-run) classified into safe vs review_required
@@ -399,9 +391,9 @@ athena fix . --base main --target HEAD --format diff
 athena fix . --base main --target HEAD --apply
 ```
 
-Generates deterministic `safe` patches (`recursion_fix`, literal `none_guard`, multi-line Python AST and Tree-sitter multi-language `caller_update` across TS/JS, Go, Rust including `assert_eq!` macro calls, Java, C#, Kotlin, Swift, PHP, and C/C++, plus Sphinx/Google/NumPy `docstring_sync`) and `review_required` remediation (`compat_shim` forwarding diffs, `migration_guide`), while excluding non-API tooling paths (`noxfile.py`, `setup.py`, `scripts/`, `benchmarks/`).
+Built for zero-LLM, zero-false-edit deterministic mechanical refactors (`recursion_fix`, literal `none_guard`, multi-line Python AST and Tree-sitter multi-language `caller_update` across same-signature 1-to-1 renames, keyword renames, and 2-arg positional swaps in TS/JS, Go, Rust including `assert_eq!` macro calls, Java, C#, Kotlin, Swift, PHP, Ruby, Scala, and C/C++, plus Sphinx/Google/NumPy `docstring_sync`). Semantic or type-changing mutations are routed cleanly to `review_required` drafts (`compat_shim` forwarding diffs, `migration_guide`) rather than guessed, while excluding non-API tooling paths (`noxfile.py`, `setup.py`, `scripts/`, `benchmarks/`).
 
-### 20. Persistent Local Token-Savings Telemetry (`v1.3.3+`)
+### 19. Persistent Local Token-Savings Telemetry (`v1.3.3+`)
 
 ```bash
 # Inspect raw vs compacted token savings for the current repository or across all repos
@@ -412,7 +404,7 @@ athena gain --all --limit 50
 athena gain --reset
 ```
 
-### 21. Closed-Loop Compiler, Test & AST Verification (`v1.4.0+`)
+### 20. Closed-Loop Compiler, Test & AST Verification (`v1.4.0+`)
 
 ```bash
 # Re-run AST breaking-change checks + local compilers/typecheckers + affected tests
@@ -423,9 +415,11 @@ athena verify-fix . --base main --target WORKING_TREE --no-tests --timeout 120
 athena verify-fix . --base main --target WORKING_TREE --no-typecheck --max-tests 10
 ```
 
-Inspects detected compilers (`py_compile`, `mypy`, `pyright`, `go vet`, `cargo check`, `tsc`, `node --check`, `dotnet build` with SDK verification, `php -l`), runs impacted tests (`pytest`, `go test`, `cargo test`, `dotnet test`), and re-audits breaking changes and broken callers.
+Fail-closed verification across all 14 languages (`python`, `go`, `rust`, `typescript`, `javascript`, `csharp` incl. `.slnx`, `php`, `java`, `kotlin`, `swift`, `scala`, `ruby`, `c`, `c++`). Reports `verification_status` (`verified_pass`, `verified_fail`, `unverified_missing_toolchain`, `unverified_no_checks`, or `error`), `verification_confidence`, and explicit `unverified_reasons` whenever an SDK or runner is missing rather than reporting a false pass.
 
-### 22. Athena + AI Closed-Loop Repair (`v1.4.0+`)
+### 21. Athena + AI Closed-Loop Repair (`v1.4.0+`)
+
+Choose any local Ollama model, OpenAI-compatible/Anthropic model, or agent CLI compatible with your hardware and provider (`--model <your-model>` or `--provider auto`):
 
 ```bash
 # Generate bounded zero-key MCP handoff tasks without invoking an external model
@@ -434,9 +428,9 @@ athena repair . --base main --target WORKING_TREE --provider handoff
 # Run full closed-loop repair: mechanical codemods -> AI caller patches -> compiler & test verification
 athena repair . --base main --target WORKING_TREE --provider auto --apply
 
-# Select any supported provider explicitly (or preview unified diff before writing)
-athena repair . --base main --target WORKING_TREE --provider claude-code --format diff
-athena repair . --base main --target WORKING_TREE --provider ollama --model qwen3:4b --apply --max-iterations 3 --no-rollback
+# Select any supported provider explicitly with a model matching your hardware or API provider
+athena repair . --base main --target WORKING_TREE --provider ollama --model <your-model> --apply --max-iterations 3
+athena repair . --base main --target WORKING_TREE --provider openai-compat --base-url <endpoint-url> --model <your-model> --apply
 ```
 
-Supports `auto`, `handoff`, `ollama`, `openai-compat`, `anthropic`, `claude-code`, `codex`, `hermes`, `pi`, and `cursor`, plus `--base-url`, `--include-review-required`, `--include-low-confidence`, `--no-typecheck`, `--no-tests`, and automatic snapshot rollback when verification does not pass.
+Excels at semantic, type, and multi-file contract repairs where static rules defer (missing required arguments, removed APIs, changed return contracts). Supports `auto`, `handoff`, `ollama`, `openai-compat`, `anthropic`, `claude-code`, `codex`, `hermes`, `pi`, and `cursor`, plus `--base-url`, `--include-review-required`, `--include-low-confidence`, `--no-typecheck`, `--no-tests`. Protects patches with `allowed_files` jailing, Python `ast.parse` syntax checks, `assert False` test-cheat blocking, loopback `ANTHROPIC_BASE_URL` proxy fast-fail (`<2s`), process-tree timeout cleanup, and bit-exact raw-byte snapshot rollback (preserving CRLF, UTF-8 BOM, and unrelated dirty edits) whenever verification does not pass.

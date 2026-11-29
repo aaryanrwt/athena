@@ -294,17 +294,6 @@ def main(argv: list[str] | None = None) -> int:
     p_debt.add_argument("--offset", type=int, default=0, help="Start item offset (default: 0)")
     p_debt.add_argument("--limit", type=int, default=None, help="Maximum items to return (1..500)")
 
-    # install command
-    p_inst = sub.add_parser("install", help="Transactionally install Athena skills/hooks for AI coding agents")
-    p_inst.add_argument(
-        "--agent",
-        required=True,
-        choices=["hermes", "openclaw", "claude-code", "codex", "cursor", "pi"],
-        help="Target AI agent platform",
-    )
-    p_inst.add_argument("--target", default=".", help="Target project/workspace directory (default: .)")
-    p_inst.add_argument("--dry-run", action="store_true", help="Preview installation plan without writing files")
-
     # view command
     p_view = sub.add_parser("view", help="Page through a retained evidence bundle by ID and facet")
     p_view.add_argument("evidence_id", help="Retained evidence ID (ev_<sha256>)")
@@ -352,7 +341,10 @@ def main(argv: list[str] | None = None) -> int:
     p_vfix.add_argument("--timeout", type=int, default=120, help="Command execution timeout in seconds")
 
     # repair command (v1.4.0)
-    p_rep_ai = sub.add_parser("repair", help="Run closed-loop Athena + AI breaking-change repair and verification")
+    p_rep_ai = sub.add_parser(
+        "repair",
+        help="Run closed-loop Athena + AI repair (Ollama, Claude Code, Codex, Hermes, Pi, Cursor, handoff) with compiler/test verification",
+    )
     p_rep_ai.add_argument("repo_path", nargs="?", default=".", help="Path to local Git repository (default: .)")
     p_rep_ai.add_argument("--base", default="AUTO", help="Base revision (tag, branch, SHA, or AUTO)")
     p_rep_ai.add_argument("--target", default="HEAD", help="Target revision (HEAD, tag, branch, or WORKING_TREE)")
@@ -360,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
         "--provider",
         choices=list(SUPPORTED_AI_PROVIDERS),
         default="auto",
-        help="AI repair backend (default: auto)",
+        help="AI repair backend (auto, handoff, ollama, claude-code, codex, hermes, pi, cursor, openai-compat, anthropic)",
     )
     p_rep_ai.add_argument("--model", default=None, help="Override provider model tag")
     p_rep_ai.add_argument("--base-url", default=None, help="Override HTTP API base URL")
@@ -595,13 +587,6 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res.get("status") == "ok" else 1
         except AthenaValidationError as exc:
             return _print_error(exc.code, exc.message, exit_code=2)
-
-    if args.command == "install":
-        from athena.agent_installer import install_agent_integration
-
-        res = install_agent_integration(args.target, args.agent, dry_run=args.dry_run)
-        print(json.dumps(res, indent=2))
-        return 0 if res.get("status") == "ok" else 1
 
     if args.command == "view":
         res = DEFAULT_EVIDENCE_STORE.inspect_view(args.evidence_id, args.facet, offset=args.offset, limit=args.limit)

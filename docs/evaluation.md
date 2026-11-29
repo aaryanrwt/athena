@@ -9,9 +9,128 @@
 | **`v1.3.1`** | Hybrid Rust PyO3 acceleration (`fast-anything`) + batched Git `cat-file --batch`, `athena affected-tests`, TOCTOU drift check, unit-shift heuristic, TS barrels, PHP/Laravel magic & CUDA/TeX support | `13` multi-language & NVIDIA repos (`HEAD~100..HEAD~1000`) + **3-Company Before/After Rust Parity Audit** (`NVIDIA/cuvs`, `google/flatbuffers`, `microsoft/playwright-python`, `1,000–1,472` commits each) | `13/13` (`0` errors, up to `3,025.0x` tokens) + **14/14 parity identical** across all 3 enterprise repos (`22.48x–26.73x` faster C++/CUDA graph builds; `0` Rust regressions) |
 | **`v1.3.2`** | MCP Resources/URI Templates/Workflow Prompts, toolset & `--read-only` scoping, loopback-guarded `streamable-http`, disk-backed `EvidenceStore`, bounded pagination, large-diff regex/redaction optimizations, input/exit-code fixes & `athena doctor` | Offline pytest suite (hybrid Rust & `FAST_ANYTHING_DISABLE=1` fallback) + 26-check CLI/MCP stdio/`streamable_http_app` audit + **5-Company `1,050+`-Commit `v1.3.1 -> v1.3.2` Benchmark** (`google/go-github`, `ml-explore/mlx`, `openai/openai-python`, `meta-llama/llama-stack`, `microsoft/semantic-kernel`, `5,291` commits, `63.8M` raw tokens) | `174 passed, 1 deselected` offline suite (`0` failures), `15 passed` pure-Python parity/protocol subset, `26/26` live CLI & MCP checks + **5/5 enterprise pass** (`6.02x–17.92x` faster breaking-change runs, `llama-stack` timeout eliminated, `5,103x–81,438.6x` token reduction, `5/5` parity) |
 | **`v1.3.3`** | Optional Tree-sitter multi-language AST (`[ast]`), C++ export-macro & internal-namespace guards, overload pairing & arity filtering, PEP 585 / Java `@Nullable` / PHP optional param / Swift `@available` precision fixes, stdin `git grep` full-repo prefiltering, Swift/Scala `CodeGraph`, deterministic `athena fix` engine & `athena gain` ledger (`15` MCP tools) | 3-mode offline pytest matrix + **5-Company `v1.3.2 -> v1.3.3` Regression Check** + **Fresh 10-Language / 1,000-Commit Commit-by-Commit Diff Audit** (`microsoft/playwright`, `tokio-rs/tokio`, `google/guava`, `kubernetes/client-go`, `pydantic/pydantic`, `abseil/abseil-cpp`, `dotnet/extensions`, `square/okhttp`, `apple/swift-nio`, `laravel/framework`) + 10-repo full CLI/MCP feature suite | `195 passed, 1 deselected` in all 3 modes (`0` failures); `16/16` 5-company precision/coverage assertions passed (`99.4%–100.0%` coverage); **`0` crashes** across `1,000` real commits (`99.72%–100.0%` avg cov); alerts tightened `59 -> 41` (`443 -> 347` findings); `10/10` Rust parity & CLI/MCP checks; `44,226,980` tokens saved (`99.95%`) |
-| **`v1.4.0`** | Multi-language mechanical codemods (multi-line Python AST + 14-language Tree-sitter caller rewrites, Rust macro call extraction, insertable `compat_shim` diffs, non-API tooling filtering, Google/NumPy docstrings), Universal Athena + AI providers (`claude-code`, `codex`, `ollama`, `hermes`, `pi`, `cursor`, `openai-compat`, `anthropic`, `handoff`), & Closed-loop `verify-fix` / `repair` (`18` MCP tools) | 3-mode offline pytest matrix (`-m "not ollama"`) + **Live Multi-Toolchain & Local Ollama `qwen3:4b` Closed-Loop Benchmark** (`python`, `go`, `rust`, `csharp`, `ollama_live_qwen3_4b`) | **`202 passed, 1 deselected`** (TS+Rust ON & pure-Py fallback) and **`201 passed, 1 skipped, 1 deselected`** (`ATHENA_TREESITTER_DISABLE=1`), **`0` failures**; **Live toolchains:** Python (`py_compile`+`pytest`), Go (`go vet`+`go test`), & Rust (`cargo check`+`cargo test` incl. `assert_eq!` macro call) went `pre_verified=False -> applied=1 -> post_verified=True`; C# applied `1` patch & reported missing `.NET SDK` cleanly (`skipped_tool_missing`); Ollama `qwen3:4b` patched `checkout.py` (`remaining_broken_callers=0`, `py_compile` passed) before `pytest` caught semantic multiplier mismatch |
+| **`v1.4.0`** | Multi-language mechanical codemods & fail-closed 14-language `verify-fix`, Universal Athena + AI (`ollama`, `openai-compat`, `anthropic`, `claude-code`, `codex`, `hermes`, `pi`, `cursor`, `handoff`), ranked test selection, raw-byte BOM/CRLF rollback, reasoning `max_tokens=8192` + `401`/`403`/`404` fast-fail, removed `install` & `18` MCP tools | 3-mode offline pytest matrix + **14-Language Live OSS Toolchain Suite** + **18-Case Rollback Audit** + **74-Commit General + 20-Commit Mechanical Real-Repo Replays** + **48-Run Live AI Benchmark (`4` Models x `12` Green-Baseline Commits)** + **21+1 CLI Gate** | **`226 passed, 1 deselected`** (TS+Rust ON `354.37s` & pure Py `329.15s`), **`223 passed, 3 skipped, 1 deselected`** (`ATHENA_TREESITTER_DISABLE=1` `323.52s`), **`0` failures**; **14-Lang Toolchains:** `13/14` live green + fail-on-break (`swift`, `php+phpunit`, `ruby+rspec` fail-closed); **Rollback:** `18/18` + `34/34` (`100%`) bit-exact; **94-Commit Standalone Replay:** `0` crashes, `0` false edits (`rails 8c3eac10f` `3/3` cross-package fix), top-20 test recall `60.75%` (`43/56`; `79.56%` `50/56` unlim); **48-Run Live AI:** NIM `nemotron-3-ultra-550b` **`6/12` (`50.0%`) Pass@1**, NIM `poolside/laguna-xs-2.1` **`4/12` (`33.3%`) Pass@3**, Ollama `qwen2.5-coder:7b` **`2/12` (`16.7%`) Pass@1**, NIM `nemotron-3.5-super-120b` (pre-`8192` fix) **`2/12` (`16.7%`) Pass@3**; **`22/22`** CLI checks PASS |
 
 ---
+
+## v1.4.0 Final Real-Repo Release Verification (14-Language Live Toolchains, Real Mechanical Refactors & 48-Run Multi-Model AI Repair)
+
+Executed after removing `athena install` (`src/athena/agent_installer.py`) and hardening real-repo multi-language toolchains, Ruby/Scala codemod parsing, OpenAI-compatible reasoning token budgets (`max_tokens=8192` with HTTP `400` fallback), and fatal HTTP `401`/`403`/`404` fail-fast handling.
+
+### 1. Live 14-Language Real-OSS Toolchain Verification
+
+Each installed compiler/runner was exercised on a real cloned open-source repository for both a clean edit (`verified_pass`) and an injected type/syntax error (`verified_fail`), alongside explicit fail-closed checks for missing SDKs/test runners:
+
+| Language | Real OSS Repository | Executed Toolchain / Test Checks | Valid Edit | Injected Break | Elapsed |
+| :--- | :--- | :--- | :--- | :--- | ---: |
+| **Python** | `pallets/click` | `python:py_compile`, `mypy`, `pytest` (`tests/test_termui.py`) | `verified_pass` (`high`) | `verified_fail` | `15.85s` |
+| **Go** | `spf13/cobra` | `go:vet`, `go:test` (`cobra_test.go`) | `verified_pass` (`high`) | `verified_fail` | `64.99s` |
+| **Rust** | `tokio-rs/tokio` | `cargo:check`, `cargo:test` (`tokio/tests/macros_select.rs`) | `verified_pass` (`high`) | `verified_fail` | `40.59s` |
+| **TypeScript** | `developit/mitt` | `tsc --noEmit` (with `@types/node@20` local alignment) | `verified_pass` (`medium`) | `verified_fail` | `6.43s` |
+| **JavaScript** | `expressjs/express` | `node:check`, `js:test` (`mocha test/Route.js`) | `verified_pass` (`high`) | `verified_fail` | `22.51s` |
+| **C#** | `FluentValidation/FluentValidation` | `dotnet:build`, `dotnet:test` (`NotEmptyTester.cs`) | `verified_pass` (`high`) | `verified_fail` | `43.52s` |
+| **Java** | `apache/commons-lang` | `maven:compile`, `java:test` (`BooleanUtilsTest.java`) | `verified_pass` (`high`) | `verified_fail` | `189.47s` |
+| **C** | `DaveGamble/cJSON` | `cmake:build` (`-DENABLE_CUSTOM_COMPILER_FLAGS=Off`), `cpp:test` (`ctest`) | `verified_pass` (`high`) | `verified_fail` | `48.85s` |
+| **C++** | `abseil/abseil-cpp` | `cpp:check` (`g++ -fsyntax-only -std=c++17`) | `verified_pass` (`medium`) | `verified_fail` | `13.08s` |
+| **PHP** | `laravel/framework` | `php:lint` (`php -l`) | `verified_pass` (`low`) | `verified_fail` | `11.12s` |
+| **Ruby** | `rails/rails` | `ruby:check` (`ruby -c`) | `verified_pass` (`low`) | `verified_fail` | `2.42s` |
+| **Kotlin** | `square/okhttp` (`DerHeader.kt`) | `kotlinc` (isolated single-file repo) | `verified_pass` (`medium`) | `verified_fail` | `15.62s` |
+| **Scala** | `typelevel/cats` (`ScalaVersionSpecificSyntax.scala`) | `scalac` `3.9.0` (isolated single-file repo) | `verified_pass` (`medium`) | `verified_fail` | `11.58s` |
+| **Swift** | `apple/swift-nio` | `swift:build` + `swift:test` (`skipped_tool_missing`) | `unverified_missing_toolchain` | Fails closed | — |
+
+- **Fail-Closed Missing-Runner Checks:** Selecting `.php` tests on `laravel/framework` (without PHPUnit) or `.rb` tests on `rails/rails` (without RSpec) both reported `verified_ok=False` (`unverified_missing_toolchain`).
+
+### 2. Standalone `athena fix` Real-Repo Corpora (`74` General + `20` Mechanical Refactors)
+
+- **`74`-Commit Final Re-Run Across `13` Live Toolchains:** **`0` crashes**, **`540` targeted patches emitted**, **`0` unsafe auto-applied fixes**, **`0` false edits**, **`0` false greens** (`62` `verified_fail`, `11` `unverified_missing_toolchain` for Swift/PHPUnit/RSpec/Bazel/uninstalled Express-style deps, `1` compatible `tokio` `verified_pass`), top-20 `affected-tests` recall **`60.75%`** (`43/56`; **`79.56%`** `50/56` unlimited).
+- **`20` Mined Historical Mechanical-Refactor Commits (`12` OSS Repos):** **`0` false edits** across all `20` commits (`0 / 94` combined across both real corpora), `13/20` commits yielded targeted patches, and on pure 1-to-1 same-signature renames (**`rails 8c3eac10f`**, `IndexedRow.max_ord -> max_slot`), standalone `athena fix --apply` resolved **`3/3` cross-package call sites** (`AttributeSet::Builder`, `SchemaContext`, `ActiveRecord::Result`, **`100%`** caller recall) with zero AI calls; the other `19/20` real commits changed argument types, return structs, or unverified generic receivers, so Athena routed them safely to `review_required` / `Athena + AI`.
+
+### 3. Live `Athena + AI` Closed-Loop Benchmark (`48` Runs: `4` Reference Models x `12` Green-Baseline Real Commits)
+
+Twelve real historical semantic/type/contract breaking commits across **5 compiled/tested languages** (`click` Python, `itsdangerous` Python x2, `chi` Go x3, `bytes` Rust x3, `commons-lang` Java, `cJSON` C x2) passed a strict double gate before AI evaluation: `verified_pass` (`confidence=high`) at `commit^1`, and `verified_fail` with `>= 1` AST `AIRepairTask` when only definition files from `commit` were applied. Athena supports any compatible local Ollama, OpenAI-compatible, Anthropic, or MCP-handoff model; the table below records the four reference models benchmarked:
+
+| Provider / Reference Model | Commits Tested | Pass@1 | Pass@3 | Proposals / Applied | Failed Rollbacks (Bit-Exact) | Mean Time / Notes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b`** | `12` | **`6 / 12` (`50.0%`)** | **`6 / 12` (`50.0%`)** | `22 / 19` | **`6 / 6` (`100%`)** | `391.66s`; solved Python, Go, Rust x2, Java, C (`5/6` exact upstream files) |
+| **NVIDIA NIM `poolside/laguna-xs-2.1`** | `12` | `2 / 12` (`16.7%`) | **`4 / 12` (`33.3%`)** | `33 / 23` | **`8 / 8` (`100%`)** | `116.90s`; iter-2 feedback fixed `chi 0a20a0e34` & `cJSON 97cf1d84e` (note: `97cf1d84e` edited def file) |
+| **Local Ollama `qwen2.5-coder:7b`** | `12` | `2 / 12` (`16.7%`) | `2 / 12` (`16.7%`) | `41 / 31` | **`10 / 10` (`100%`)** | `182.73s`; `0` provider errors; solved `itsdangerous a8c7d1b97` (`13.62s`) & `cJSON b95a4c56b` (`101.8s`) |
+| **NVIDIA NIM `nvidia/nemotron-3.5-super-vl-120b-a12b`** | `12` | `1 / 12` (`8.3%`) | `2 / 12` (`16.7%`) | `9 / 7` | **`10 / 10` (`100%`)** | `207.89s`; run prior to `max_tokens=8192` fix (`8/12` truncated at `4096` reasoning tokens) |
+
+- **All `34 / 34` (`100%`) failed live runs** across all 4 models restored exact pre-repair `git status` and `git diff` SHA-256 hashes.
+- **Provider Probe & Network Observations (Recorded Unedited):**
+  - **Groq (`api.groq.com/openai/v1`):** Returned **`HTTP 403`** (`Access denied. Please check your network settings.`) from the test network across `httpx`, `requests`, and `urllib`.
+  - **NVIDIA NIM Timeouts:** `z-ai/glm-5.3-flash` and `moonshotai/kimi-k3.1-pro` timed out on `25s` API probes (`ReadTimeout`); `minimaxai/minimax-m3.1-flash` responded `HTTP 200` on tiny probes (`1.6s`) but hit `ReadTimeout` (`46.98s`) on multi-caller repair prompts.
+
+### 4. Final CLI (`21+1`) & 3-Mode Offline Pytest Matrix
+
+- **CLI Verification Matrix:** **`22 / 22` (`100%`)** checks PASS (`21` remaining active commands including `--version`, `ui`, `mcp` listing `18` tools, `fix`, `verify-fix`, `repair --provider handoff` + explicit non-zero exit check confirming `athena install` removal).
+- **Offline Pytest (`-m "not ollama"`, `0` failures in all 3 modes):**
+  - Default (Tree-sitter + Rust ON): **`226 passed, 1 deselected in 354.37s (0:05:54)`**
+  - `FAST_ANYTHING_DISABLE=1` (pure Python kernels): **`226 passed, 1 deselected in 329.15s (0:05:29)`**
+  - `ATHENA_TREESITTER_DISABLE=1` (structural fallback): **`223 passed, 3 skipped, 1 deselected in 323.52s (0:05:23)`**
+
+---
+
+## v1.4.0 Hardened Time-Machine Replay, Rollback Integrity & Multi-Toolchain Audit (Preserved Prior Checkpoint)
+
+Following the initial `v1.4.0` baseline below, Athena underwent an adversarial engineering audit across historical real-world breaking commits, property-based rollback checks, live compiler/AI harnesses, and all 22 CLI subcommands. Every bug discovered during the audit (CRL/LF & UTF-8 BOM snapshot drift, false-green `verify-fix` passes on missing SDKs, unranked test selection, Go/Rust/`.slnx` target resolution, Tree-sitter Java interface/comment/CommonJS parsing, `Popen` process-tree timeout hangs, unreachable loopback `ANTHROPIC_BASE_URL` hangs, standalone 1-hop `affected-tests` caller discovery) was fixed at root cause and re-verified.
+
+### 1. Rollback Integrity & BOM/CRLF Hygiene (`3/18 -> 18/18` Bit-Exact Pass)
+
+Across `6` enterprise repositories (`pydantic`, `openai-python`, `playwright`, `tokio`, `semantic-kernel`, `client-go`) x `3` failure/hygiene properties (`forced_bad_ai_edit`, `dirty_unrelated_and_untracked`, `crlf_utf8_nonascii`):
+
+- **Before:** **`3 / 18`** passed (`15` failures caused by text-mode `\r\n -> \n` normalization, over-broad rollback writes, and missing-SDK false greens on `semantic-kernel`).
+- **After:** **`18 / 18` (`100%`)** bit-exact PASS — identical `git status` SHA, `git diff` SHA, CRLF/UTF-8 BOM bytes, and preserved unrelated dirty/untracked files across every repo and property.
+
+### 2. Time-Machine Real-Commit Replay (`41`-Commit Baseline -> `74`-Commit / `15`-Repo / `14`-Language Corpus)
+
+Each historical breaking commit was checked out at `commit^1`, only its definition-file diff was applied so callers broke realistically, and `affected-tests`, `verify-fix` (pre/post), and `fix --apply` were measured without synthetic hints:
+
+| Metric | Baseline (`41` Commits, `6` Repos) | Hardened (`74` Commits, `15` Repos, All `14` Languages) |
+| :--- | ---: | ---: |
+| **Crashes** | `0 / 41` | **`0 / 74`** |
+| **False Greens (`verified_ok=True` on broken build)** | `11` (`26.8%`) | **`0 / 74`** (`49` `verified_fail`, `24` `unverified_missing_toolchain`, `1` live `tokio` pass) |
+| **False-Edit Files (wrong caller rewrites)** | `2` | **`0`** (`507` patches emitted; `0` unsafe auto-applied; `1` clean TS `@deprecated` shim) |
+| **`affected-tests` Top-20 Recall (`commits hit`)** | `0.46%` (`1 / 36`) | **`60.75%`** (**`43 / 56`** commits with human tests) |
+| **`affected-tests` Unlimited Recall (`commits hit`)** | `79.57%` (`31 / 36`) | **`79.56%`** (`50 / 56`) |
+| **Mean `predict_affected_tests(limit=20)` / `pre_verify`** | `15.23s` / `43.02s` | **`9.70s` / `15.35s`** |
+
+Per-repository hardened `74`-commit breakdown (`0` crashes, `0` false-edit files, `0` false greens throughout):
+
+| Repository (Language) | Commits | Patches (`Compat Shims`) | Post-Verify Outcomes (`fail` / `missing_sdk` / `pass`) | Top-20 Test Recall (`Hits`) | Unlimited Recall | Mean `predict@20` / `pre_verify` |
+| :--- | :---: | :---: | :---: | :---: | :---: | ---: |
+| `pydantic/pydantic` (Python/Rust) | `7` | `20` (`0`) | `7 / 0 / 0` | `42.22%` (`4/6`) | `67.78%` | `4.15s` / `2.93s` |
+| `openai/openai-python` (Python) | `8` | `41` (`0`) | `8 / 0 / 0` | `51.19%` (`5/8`) | `51.19%` | `5.88s` / `43.94s` |
+| `microsoft/playwright` (TypeScript) | `7` | `28` (`1`) | `3 / 4 / 0` | `53.06%` (`4/7`) | `83.67%` | `10.21s` / `0.27s` |
+| `tokio-rs/tokio` (Rust) | `8` | `27` (`0`) | `7 / 0 / 1` | **`92.86%`** (`7/7`) | `100.0%` | `5.25s` / `18.25s` |
+| `microsoft/semantic-kernel` (C#/Py) | `8` | `19` (`0`) | `6 / 2 / 0` | **`77.50%`** (`7/7`) | `91.79%` | `12.45s` / `2.13s` |
+| `kubernetes/client-go` (Go) | `3` | `109` (`0`) | `3 / 0 / 0` | `25.00%` (`1/1`) | `83.33%` | `4.23s` / `73.24s` |
+| `apple/swift-nio` (Swift) | `4` | `13` (`0`) | `1 / 3 / 0` | **`83.34%`** (`2/2`) | `100.0%` | `4.05s` / `0.11s` |
+| `laravel/framework` (PHP) | `4` | `6` (`0`) | `1 / 3 / 0` | `38.89%` (`2/3`) | `77.78%` | `40.05s` / `0.10s` |
+| `curl/curl` (C) | `4` | `10` (`0`) | `2 / 2 / 0` | `0.00%` (`0/2`) | `50.00%` | `6.82s` / `1.96s` |
+| `abseil/abseil-cpp` (C++) | `4` | `182` (`0`) | `2 / 2 / 0` | **`100.0%`** (`1/1`) | `100.0%` | `2.59s` / `0.16s` |
+| `rails/rails` (Ruby) | `4` | `25` (`0`) | `3 / 1 / 0` | `33.33%` (`1/3`) | `70.37%` | `22.95s` / `0.24s` |
+| `typelevel/cats` (Scala) | `4` | `15` (`0`) | `4 / 0 / 0` | **`83.34%`** (`2/2`) | `100.0%` | `1.83s` / `91.10s` |
+| `google/guava` (Java) | `1` | `1` (`0`) | `0 / 1 / 0` | `N/A` (`0/0`) | `N/A` | `39.44s` / `0.10s` |
+| `ktorio/ktor` (Kotlin) | `4` | `6` (`0`) | `0 / 4 / 0` | **`77.78%`** (`3/3`) | `88.89%` | `15.12s` / `0.20s` |
+| `axios/axios` (JavaScript) | `4` | `5` (`0`) | `2 / 2 / 0` | **`66.67%`** (`4/4`) | `79.17%` | `0.65s` / `0.82s` |
+
+*Deterministic safety boundary:* Across general breaking commits that add required domain parameters, remove non-unique APIs, or change return types semantically (`caller_recall_mean = 0.0` for `fix --apply`), standalone `athena fix` preserves `0` false edits and routes ambiguous fixes cleanly to `review_required` / `Athena + AI` (`repair` + `verify-fix`).
+
+### 3. Live Multi-Toolchain, Ollama `qwen3:4b`, Claude/Codex, CLI & Pytest Verification
+
+- **Live deterministic & fail-closed toolchains:** `python` (`py_compile`+`pytest`), `go` (`go:vet`+`go:test`), and `rust` (`cargo:check`+`cargo:test`) all verified `pre=verified_fail -> applied=1 -> post=verified_pass (confidence=high)`. `javascript` (`node:check`) verified `verified_fail` on bad syntax, `unverified_no_checks` on active breaks without tests, and `verified_pass (confidence=low)` on non-breaking syntax checks. All `9/9` missing SDK checks (`csharp`, `typescript`, `java`, `kotlin`, `swift`, `php`, `ruby`, `cpp`, `scala`) failed closed (`verified_ok=False`, `unverified_missing_toolchain`, `skipped_tool_missing`).
+- **Live local `ollama:qwen3:4b`:** Passed end-to-end in `1` iteration on synthetic **Go** (`17.51s`, `ai_patches=1`, `verified_pass` via `go:vet`+`go:test`) and **Rust** (`10.40s`, `ai_patches=1`, `verified_pass` via `cargo:check`+`cargo:test`); rejected syntactically invalid 4B edits cleanly on synthetic **Python** (`28.80s`, `verified_fail`, `ai_patches=0`); and rolled back **`3/3` bit-exact** (`git_status_exact_after=True`) on real breaking commits (`openai-python 6520df12` `152.70s`, `playwright 6117130d` `59.96s`, `semantic-kernel 71b21931` `77.57s`).
+- **Agent CLI adapters & proxy preflight:** Live `claude-code` check detected an unreachable loopback `ANTHROPIC_BASE_URL` proxy and failed fast in **`1.28s`** with remediation guidance. Full closed-loop runs for `claude-code` and `codex` (verified via `Popen` JSON stubs because `codex`/`hermes`/`pi`/`cursor` binaries and a reachable Anthropic proxy were not installed in the test environment) returned `verified_pass`, `ai_patches=1`, `model_forwarded_in_summary=True`, and rejected `is_error` login envelopes cleanly.
+- **CLI 22-Command Verification:** **`22 / 22` (`100%`)** PASS across `--version`, `ui`, `mcp` (`stdio_client` listing `18` tools), `inspect`, `analyze`, `breaking-changes`, `release-notes`, `init-mcp`, `check`, `report`, `semver-check`, `graph`, `map`, `debt`, `install`, `view`, `affected-tests`, `doctor`, `fix`, `gain`, `verify-fix`, and `repair`.
+- **Fresh 3-Mode Offline Pytest Matrix (`-m "not ollama"`, `0` failures):**
+  - Tree-sitter + Rust ON: **`222 passed, 1 deselected in 662.24s (0:11:02)`**
+  - `FAST_ANYTHING_DISABLE=1` (pure Python): **`222 passed, 1 deselected in 591.39s (0:09:51)`**
+  - `ATHENA_TREESITTER_DISABLE=1` (structural fallback): **`220 passed, 2 skipped, 1 deselected in 332.13s (0:05:32)`**
+
+---
+
+### Initial v1.4.0 Baseline Verification (Preserved Historical Record)
 
 ## v1.4.0 Multi-Language Codemods, Athena + AI Repair & Live Toolchain Verification
 
@@ -39,7 +158,7 @@ The Ollama `qwen3:4b` run demonstrates Athena's closed-loop safety property dire
 
 ### 1. `v1.3.2 -> v1.3.3` 5-Company Regression & Monorepo Coverage Check
 
-Re-evaluated offline on the 5 enterprise repositories (`HEAD~1050..HEAD`) with Tree-sitter + `git grep -I -l -F -f -` prefiltering (`v133_vs_v132_enterprise_check.json`):
+Re-evaluated offline on the 5 enterprise repositories (`HEAD~1050..HEAD`) with Tree-sitter + `git grep -I -l -F -f -` prefiltering:
 
 | Company & Repo | Breaking Changes (`v1.3.2 -> v1.3.3`) | Code Coverage (`v1.3.2 -> v1.3.3`) | Scoped Callers (`v1.3.2 -> v1.3.3`) | Scan Time (`v1.3.3`) | Verified Precision Improvements (`16/16` Assertions Passed) |
 | :--- | :---: | :---: | ---: | ---: | :--- |
@@ -68,7 +187,7 @@ Each repository's latest `100` consecutive first-parent commits (`1,000` individ
 
 ### 3. 10-Repo Feature & 3-Mode Pytest Verification
 
-- **Independent CLI/MCP Feature Matrix (`10repo_feature_torture_report.json`):** `10/10` pass across `athena map` (`974–2,000` chars), `CodeGraph` Rust-vs-Python SHA-256 parity (`10/10`), `athena inspect`, `breaking-changes --detail summary` (`637–641 B`) + cross-process `athena view`, `affected-tests`, `check --staged`, `semver-check`, `debt` (`--limit 10` & `--include-todos`), `report --html`, `release-notes --markdown-only`, `fix --dry-run`, `doctor` (`treesitter.available=True`), live `fix --apply` (verified `1` `none_guard` patch on isolated temp clone), `15/15` MCP tools + `athena://gain/summary`, and **`44,226,980` of `44,250,647` raw tokens saved (`99.95%` global reduction across `31` commands)**.
+- **Independent CLI/MCP Feature Matrix:** `10/10` pass across `athena map` (`974–2,000` chars), `CodeGraph` Rust-vs-Python SHA-256 parity (`10/10`), `athena inspect`, `breaking-changes --detail summary` (`637–641 B`) + cross-process `athena view`, `affected-tests`, `check --staged`, `semver-check`, `debt` (`--limit 10` & `--include-todos`), `report --html`, `release-notes --markdown-only`, `fix --dry-run`, `doctor` (`treesitter.available=True`), live `fix --apply` (verified `1` `none_guard` patch on isolated temp clone), `15/15` MCP tools + `athena://gain/summary`, and **`44,226,980` of `44,250,647` raw tokens saved (`99.95%` global reduction across `31` commands)**.
 - **3-Mode Offline Pytest Matrix (`-m "not ollama"`):** Tree-sitter + Rust ON (`195 passed, 1 deselected in 221.75s`), `ATHENA_TREESITTER_DISABLE=1` fallback (`195 passed, 1 deselected in 254.76s`), and `FAST_ANYTHING_DISABLE=1` pure Python (`195 passed, 1 deselected in 362.33s`).
 
 ---
@@ -97,7 +216,7 @@ Across `v1.3.1 -> v1.3.2`, breaking-change runtime dropped **`6.02x–17.92x`** 
 | **Meta** (`meta-llama/llama-stack`) | Py / TS (8,470) | `1,050` (`613ee45040..c732c4d66e`) | `1,288 / 12,710 / 49,961` | `TIMEOUT 300.14s -> 48.44s (>6.2x) ->` **`37.57s (>8.0x)`** | `32.47s -> 16.05s -> 3.92s` | **`81,438.6x`** / **`20,892.4x`** | `61==61` py/rust (`ev_bdc9d4f4...dc777`) |
 | **Microsoft** (`microsoft/semantic-kernel`) | C# / Py (28,801) | `1,050` (`fb61cbc0c5..aa46eddff9`) | `3,656 / 16,391 / 44,353` | `223.71s -> 21.19s (10.56x) ->` **`12.48s (17.92x)`** | `213.26s -> 30.88s -> 6.51s` | **`24,290.1x`** / **`6,254.4x`** | `23==23==23` (`ev_f99d6eea...336a42`) |
 
-*\*Note on `ml-explore/mlx` cold graph build:* `v1.3.2` pure Python completed cold graph construction in `5.87s` (`v1.3.1` took `6.30s`), whereas the single cold Rust subprocess measurement hit `18.03s` due to cold Windows file-system / subprocess warmup variance; breaking-change analysis accelerated monotonically (`176.68s -> 12.21s -> 11.12s`, `15.89x`).*
+*\*Note on `ml-explore/mlx` cold graph build:* `v1.3.2` pure Python completed cold graph construction in `5.87s` (`v1.3.1` took `6.30s`), whereas the single cold Rust subprocess measurement hit `18.03s` due to cold OS file-system / subprocess warmup variance; breaking-change analysis accelerated monotonically (`176.68s -> 12.21s -> 11.12s`, `15.89x`).*
 
 ### `v1.3.1` -> `v1.3.2` Functional, Persistence & Validation Improvements
 
@@ -164,7 +283,7 @@ Athena preserves 100% `pip install athena-mcp` compatibility and pure-Python fal
 | **Google** (`google/flatbuffers`) | **1,000** (`e08da4de..5eb190f0`) | `1,196` / `11,954` / `19,419` (`2` unks) | 43,394.22 ms -> **1,623.55 ms (`26.73x`)** | 3,221.17 ms -> **2,206.51 ms (`1.46x`)** | 14,235.39 ms -> **14,299.70 ms (`1.00x`)** | 13,456.32 ms -> **5,989.52 ms (`2.25x`)** | 74,307.10 ms -> **24,119.28 ms (`3.08x`)** | `ev_c1075fe1...f9fe6`, `34` breaks, `831` tests, **identical** |
 | **Microsoft** (`microsoft/playwright-python`) | **1,000** (`f6726115..c830b5f8`) | `725` / `12,176` / `100,818` (`79` unks) | 45,780.93 ms -> **12,220.50 ms (`3.75x`)** | 14,897.74 ms -> 15,955.75 ms (`0.93x`*) | 35,889.04 ms -> 52,272.76 ms* | 15,465.60 ms -> **7,484.66 ms (`2.07x`)** | 112,033.31 ms -> **87,933.66 ms (`1.27x`)** | `ev_dacea634...74a8`, `18` breaks, `604` tests, **identical** |
 
-*\*Measured notes on `microsoft/playwright-python`: it is predominantly `.py` code (where `ast.parse` remains in pure Python) with `100,818` graph edges rebuilt in Python's `_build_adj` on every query (`14,897.74 ms -> 15,955.75 ms`); `run_breaking_change_detection` varied (`35,889.04 ms -> 52,272.76 ms`) across single cold/warm Windows Git subprocess runs, while `build_code_graph` (`3.75x`) and `predict_affected_tests` (`2.07x`) still lowered end-to-end runtime (`112.03s -> 87.93s`, `1.27x`). Zero bugs or parity divergences occurred across any of the 3 repositories (`0` patches required).*
+*\*Measured notes on `microsoft/playwright-python`: it is predominantly `.py` code (where `ast.parse` remains in pure Python) with `100,818` graph edges rebuilt in Python's `_build_adj` on every query (`14,897.74 ms -> 15,955.75 ms`); `run_breaking_change_detection` varied (`35,889.04 ms -> 52,272.76 ms`) across single cold/warm OS Git subprocess runs, while `build_code_graph` (`3.75x`) and `predict_affected_tests` (`2.07x`) still lowered end-to-end runtime (`112.03s -> 87.93s`, `1.27x`). Zero bugs or parity divergences occurred across any of the 3 repositories (`0` patches required).*
 
 4. **Test Suite Parity**: Full `pytest -q --ignore=tests/evaluation` passed **168 passed, 1 skipped** (Rust enabled) and **166 passed, 1 skipped in 134.90s** (`FAST_ANYTHING_DISABLE=1` pure-Python fallback before parity test addition; post-edit targeted fallback run **12 passed in 16.26s**), down from **173.20s** pre-optimization baseline, alongside automated cross-mode parity checks in [`tests/test_rust_parity.py`](../tests/test_rust_parity.py).
 
