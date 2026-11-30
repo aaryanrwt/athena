@@ -2,24 +2,24 @@
   <defs>
     <clipPath id="cardClip"><rect x="0.75" y="0.75" width="878.50" height="338.50" rx="16"/></clipPath>
     <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#6366F1"/>
-      <stop offset="52%" stop-color="#8B5CF6"/>
-      <stop offset="100%" stop-color="#06B6D4"/>
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="55%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#DB2777"/>
     </linearGradient>
     <linearGradient id="areaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.01"/>
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#DB2777" stop-opacity="0.0"/>
     </linearGradient>
   </defs>
 
   <g clip-path="url(#cardClip)">
     <rect x="0" y="0" width="880" height="340" fill="#FFFFFF"/>
-    <rect x="0" y="0" width="880" height="3" fill="url(#lineGrad)"/>
+    <rect x="0" y="0" width="880" height="4" fill="url(#lineGrad)"/>
   </g>
-  <rect x="0.75" y="0.75" width="878.50" height="338.50" rx="16" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="0.75" y="0.75" width="878.50" height="338.50" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1.5"/>
 
   <text x="28" y="38" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700">Star History</text>
-  <text x="28" y="57" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">aaryanrwt/athena · Live GitHub Stargazers</text>
+  <text x="28" y="57" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">GitHub stargazers for aaryanrwt/athena</text>
   <rect x="671.5" y="22" width="80.5" height="28" rx="14" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
   <text x="711.8" y="40" text-anchor="middle" fill="#047857" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">+15 in 7d</text>
   <rect x="762.0" y="22" width="90.0" height="28" rx="14" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
@@ -45,10 +45,10 @@
 
   <path d="M 56.00 282.00 C 61.98 282.00, 67.97 282.00, 73.95 282.00 C 79.94 282.00, 85.92 279.84, 91.91 275.53 C 97.89 271.22, 103.88 256.13, 109.86 256.13 C 115.85 256.13, 121.83 256.13, 127.82 256.13 C 133.80 256.13, 139.79 256.13, 145.77 256.13 C 151.76 256.13, 157.74 249.67, 163.73 249.67 C 169.71 249.67, 175.70 249.67, 181.68 249.67 C 187.67 249.67, 193.65 249.67, 199.64 249.67 C 205.62 249.67, 211.61 234.58, 217.59 230.27 C 223.58 225.96, 229.56 227.03, 235.55 223.80 C 241.53 220.57, 247.52 214.10, 253.50 210.87 C 259.48 207.64, 265.47 204.40, 271.45 204.40 C 277.44 204.40, 283.42 204.40, 289.41 204.40 C 295.39 204.40, 301.38 204.40, 307.36 204.40 C 313.35 204.40, 319.33 204.40, 325.32 204.40 C 331.30 204.40, 337.29 197.93, 343.27 197.93 C 349.26 197.93, 355.24 197.93, 361.23 197.93 C 367.21 197.93, 373.20 197.93, 379.18 197.93 C 385.17 197.93, 391.15 197.93, 397.14 197.93 C 403.12 197.93, 409.11 197.93, 415.09 197.93 C 421.08 197.93, 427.06 197.93, 433.05 197.93 C 439.03 197.93, 445.02 197.93, 451.00 197.93 C 456.98 197.93, 462.97 197.93, 468.95 197.93 C 474.94 197.93, 480.92 197.93, 486.91 197.93 C 492.89 197.93, 498.88 197.93, 504.86 197.93 C 510.85 197.93, 516.83 197.93, 522.82 197.93 C 528.80 197.93, 534.79 197.93, 540.77 197.93 C 546.76 197.93, 552.74 197.93, 558.73 197.93 C 564.71 197.93, 570.70 197.93, 576.68 197.93 C 582.67 197.93, 588.65 197.93, 594.64 197.93 C 600.62 197.93, 606.61 197.93, 612.59 197.93 C 618.58 197.93, 624.56 197.93, 630.55 197.93 C 636.53 197.93, 642.52 197.93, 648.50 197.93 C 654.48 197.93, 660.47 197.93, 666.45 197.93 C 672.44 197.93, 678.42 197.93, 684.41 197.93 C 690.39 197.93, 696.38 197.93, 702.36 197.93 C 708.35 197.93, 714.33 195.78, 720.32 191.47 C 726.30 187.16, 732.29 187.15, 738.27 172.07 C 744.26 156.98, 750.24 100.93, 756.23 100.93 C 762.21 100.93, 768.20 100.93, 774.18 100.93 C 780.17 100.93, 786.15 100.93, 792.14 100.93 C 798.12 100.93, 804.11 100.93, 810.09 100.93 C 816.08 100.93, 822.06 100.93, 828.05 100.93 C 834.03 100.93, 840.02 96.62, 846.00 94.47 L 846.00 282.00 L 56.00 282.00 Z" fill="url(#areaGrad)"/>
   <path d="M 56.00 282.00 C 61.98 282.00, 67.97 282.00, 73.95 282.00 C 79.94 282.00, 85.92 279.84, 91.91 275.53 C 97.89 271.22, 103.88 256.13, 109.86 256.13 C 115.85 256.13, 121.83 256.13, 127.82 256.13 C 133.80 256.13, 139.79 256.13, 145.77 256.13 C 151.76 256.13, 157.74 249.67, 163.73 249.67 C 169.71 249.67, 175.70 249.67, 181.68 249.67 C 187.67 249.67, 193.65 249.67, 199.64 249.67 C 205.62 249.67, 211.61 234.58, 217.59 230.27 C 223.58 225.96, 229.56 227.03, 235.55 223.80 C 241.53 220.57, 247.52 214.10, 253.50 210.87 C 259.48 207.64, 265.47 204.40, 271.45 204.40 C 277.44 204.40, 283.42 204.40, 289.41 204.40 C 295.39 204.40, 301.38 204.40, 307.36 204.40 C 313.35 204.40, 319.33 204.40, 325.32 204.40 C 331.30 204.40, 337.29 197.93, 343.27 197.93 C 349.26 197.93, 355.24 197.93, 361.23 197.93 C 367.21 197.93, 373.20 197.93, 379.18 197.93 C 385.17 197.93, 391.15 197.93, 397.14 197.93 C 403.12 197.93, 409.11 197.93, 415.09 197.93 C 421.08 197.93, 427.06 197.93, 433.05 197.93 C 439.03 197.93, 445.02 197.93, 451.00 197.93 C 456.98 197.93, 462.97 197.93, 468.95 197.93 C 474.94 197.93, 480.92 197.93, 486.91 197.93 C 492.89 197.93, 498.88 197.93, 504.86 197.93 C 510.85 197.93, 516.83 197.93, 522.82 197.93 C 528.80 197.93, 534.79 197.93, 540.77 197.93 C 546.76 197.93, 552.74 197.93, 558.73 197.93 C 564.71 197.93, 570.70 197.93, 576.68 197.93 C 582.67 197.93, 588.65 197.93, 594.64 197.93 C 600.62 197.93, 606.61 197.93, 612.59 197.93 C 618.58 197.93, 624.56 197.93, 630.55 197.93 C 636.53 197.93, 642.52 197.93, 648.50 197.93 C 654.48 197.93, 660.47 197.93, 666.45 197.93 C 672.44 197.93, 678.42 197.93, 684.41 197.93 C 690.39 197.93, 696.38 197.93, 702.36 197.93 C 708.35 197.93, 714.33 195.78, 720.32 191.47 C 726.30 187.16, 732.29 187.15, 738.27 172.07 C 744.26 156.98, 750.24 100.93, 756.23 100.93 C 762.21 100.93, 768.20 100.93, 774.18 100.93 C 780.17 100.93, 786.15 100.93, 792.14 100.93 C 798.12 100.93, 804.11 100.93, 810.09 100.93 C 816.08 100.93, 822.06 100.93, 828.05 100.93 C 834.03 100.93, 840.02 96.62, 846.00 94.47" fill="none" stroke="url(#lineGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="846.00" cy="94.47" r="9" fill="#06B6D4" opacity="0.18"/>
-  <circle cx="846.00" cy="94.47" r="4.5" fill="#06B6D4" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="846.00" cy="94.47" r="9" fill="#DB2777" opacity="0.16"/>
+  <circle cx="846.00" cy="94.47" r="4.5" fill="#DB2777" stroke="#FFFFFF" stroke-width="2"/>
   <rect x="818.0" y="106.5" width="26.0" height="20" rx="6" fill="#0F172A"/>
   <text x="831.0" y="120.0" text-anchor="middle" fill="#FFFFFF" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">29</text>
 
-  <text x="28" y="324" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500">Latest star: Nov 29, 2026 · Auto-updated via GitHub Actions</text>
+  <text x="28" y="324" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500">Last star on Nov 29, 2026. Updated daily by GitHub Actions.</text>
 </svg>
