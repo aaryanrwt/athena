@@ -16,6 +16,10 @@
   <a href="LICENSE"><img alt="License" src="assets/badges/license.svg" /></a>
 </p>
 
+<p align="center">
+  <a href="#how-it-works"><img alt="Athena: Local-First, Python and Rust, MCP Server with 18 Tools, AST and Graph across 14 Languages, Verified Fixes with 0 False Greens" src="assets/athena-pills-white.svg" width="100%" /></a>
+</p>
+
 ## Overview
 
 Athena is a local-first CLI and MCP server that detects breaking API changes before they reach your main branch. It maps every caller affected by a change, applies safe deterministic fixes where the intent is unambiguous, and verifies the result against your real compilers and test suites. For semantic changes that static rules cannot resolve, Athena hands bounded, sandboxed context to an AI model or coding agent and rolls back bit-for-bit if verification fails.
@@ -40,6 +44,7 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 - [MCP and CI Integration](#mcp-and-ci-integration)
 - [Benchmarks](#benchmarks)
 - [Documentation](#documentation)
+- [Star History](#star-history)
 - [License](#license)
 
 ## Installation
@@ -185,6 +190,12 @@ The unfiltered suite is intentionally harder: most upstream breaking commits cha
 - [Changelog](CHANGELOG.md)
 - [Security Policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Star History
+
+<p align="center">
+  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="Athena Star History" src="assets/star-history.svg" width="100%" /></a>
+</p>
 
 ## License
 
