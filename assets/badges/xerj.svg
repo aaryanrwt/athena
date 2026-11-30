@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="213" height="20" viewBox="0 0 213 20" role="img" aria-label="XERJ Corpus Hub: contributor">
+  <title>XERJ Corpus Hub: contributor</title>
+  <defs>
+    <clipPath id="badgeClip"><rect width="213" height="20" rx="3"/></clipPath>
+  </defs>
+  <g clip-path="url(#badgeClip)">
+    <rect width="131" height="20" fill="#111426"/>
+    <rect x="131" width="82" height="20" fill="#7C3AED"/>
+  </g>
+  <g transform="translate(6, 3) scale(0.875)"><g fill="none" stroke="#E0E7FF" stroke-width="1.6"><circle cx="8" cy="8" r="2.2"/><circle cx="2.4" cy="3" r="1.6"/><circle cx="13.6" cy="3" r="1.6"/><circle cx="8" cy="14.2" r="1.6"/><path d="M6.3 6.6 3.6 4.1M9.7 6.6l2.7-2.5M8 10.2v2.4"/></g></g>
+  <text x="76.5" y="13.8" text-anchor="middle" fill="#E0E7FF" font-family="Verdana, Geneva, 'DejaVu Sans', sans-serif" font-size="11" font-weight="500">XERJ Corpus Hub</text>
+  <text x="172.0" y="13.8" text-anchor="middle" fill="#FFFFFF" font-family="Verdana, Geneva, 'DejaVu Sans', sans-serif" font-size="11" font-weight="600">contributor</text>
+</svg>

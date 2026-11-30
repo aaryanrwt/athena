@@ -83,6 +83,14 @@ _ICON_LICENSE = (
 )
 
 
+_ICON_BOLT = '<path fill="#E0E7FF" d="M9.5 0 2 9.2h4.6L5.6 16 14 6.3H9.2L9.5 0Z"/>'
+_ICON_HUB = (
+    '<g fill="none" stroke="#E0E7FF" stroke-width="1.6">'
+    '<circle cx="8" cy="8" r="2.2"/><circle cx="2.4" cy="3" r="1.6"/><circle cx="13.6" cy="3" r="1.6"/>'
+    '<circle cx="8" cy="14.2" r="1.6"/><path d="M6.3 6.6 3.6 4.1M9.7 6.6l2.7-2.5M8 10.2v2.4"/></g>'
+)
+
+
 _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "[REDACTED]"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{16,}\b"), "[REDACTED]"),
@@ -158,6 +166,34 @@ def _is_bot_commit(entry: dict) -> bool:
     return False
 
 
+def _semver_key(tag: str) -> tuple[int, int, int] | None:
+    """Parse vMAJOR.MINOR.PATCH tags; pre-release or malformed tags return None."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", tag.strip())
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+
+
+_M8VEN_BADGE_URL = "https://m8ven.ai/badge/mcp/{repo}"
+
+
+def fetch_m8ven_grade(repo: str) -> str:
+    """Read the public M8ven grade (for example "B · Emerging"); fall back to "listed"."""
+    try:
+        req = urllib.request.Request(
+            _M8VEN_BADGE_URL.format(repo=repo), headers={"User-Agent": "athena-readme-bot"}
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310 - fixed https host
+            body = resp.read(65536).decode("utf-8", "replace")
+        m = re.search(r'aria-label="[^":]*:\s*([^"]+)"', body)
+        if m:
+            parts = [p.strip() for p in m.group(1).split("\u00b7") if p.strip()]
+            parts = [p for p in parts if not re.fullmatch(r"[0-9a-f]{7,40}", p)]
+            if parts:
+                return " \u00b7 ".join(parts[:2])[:32]
+    except Exception:  # noqa: BLE001 - external badge is best effort
+        pass
+    return "listed"
+
+
 def _format_short_date(d: date) -> str:
     return d.strftime("%b %d").replace(" 0", " ")
 
@@ -192,14 +228,21 @@ def fetch_repo_state(repo: str, token: str | None) -> dict[str, object]:
     except urllib.error.HTTPError as exc:
         if exc.code != 404:
             raise
-    if latest_tag == "v0.0.0":
-        tags = _github_get_json(
-            f"https://api.github.com/repos/{repo}/tags?per_page=10",
-            accept="application/vnd.github+json",
-            token=token,
-        )
-        if isinstance(tags, list) and tags and isinstance(tags[0], dict) and tags[0].get("name"):
-            latest_tag = str(tags[0]["name"])
+    # Prefer the highest semver tag when it is newer than the latest published release
+    tags = _github_get_json(
+        f"https://api.github.com/repos/{repo}/tags?per_page=30",
+        accept="application/vnd.github+json",
+        token=token,
+    )
+    if isinstance(tags, list):
+        names = [str(t["name"]) for t in tags if isinstance(t, dict) and t.get("name")]
+        if latest_tag != "v0.0.0":
+            names.append(latest_tag)
+        semver = [n for n in names if _semver_key(n) is not None]
+        if semver:
+            latest_tag = max(semver, key=lambda n: _semver_key(n) or (0, 0, 0))
+        elif latest_tag == "v0.0.0" and names:
+            latest_tag = names[0]
 
     # Latest non-bot commit date
     activity_date = created_date
@@ -655,7 +698,11 @@ def _run_self_test() -> None:
         "stars": render_badge_svg("stars", "21", "#A855F7", _ICON_STAR),
         "activity": render_badge_svg("updated", "Nov 24", "#0EA5E9", _ICON_GIT_COMMIT),
         "license": render_badge_svg("license", "Apache-2.0", "#6366F1", _ICON_LICENSE),
+        "m8ven": render_badge_svg("M8ven MCP", "B \u00b7 Emerging", "#059669", _ICON_BOLT),
+        "xerj": render_badge_svg("XERJ Corpus Hub", "contributor", "#7C3AED", _ICON_HUB),
     }
+    assert _semver_key("v1.4.0") == (1, 4, 0) and _semver_key("v1.4.0-rc1") is None
+    assert max(["v1.3.3", "v1.4.0", "v1.10.0"], key=lambda n: _semver_key(n) or (0, 0, 0)) == "v1.10.0"
     for name, svg in badges.items():
         root = ET.fromstring(svg)
         assert root.attrib["height"] == "20", f"{name} unexpected height"
@@ -759,6 +806,7 @@ def main(argv: list[str] | None = None) -> int:
     assets_dir = Path(args.assets_dir)
     badges_dir = assets_dir / "badges"
     badges_dir.mkdir(parents=True, exist_ok=True)
+    m8ven_grade = fetch_m8ven_grade(args.repo)
 
     outputs: list[tuple[Path, str, str]] = [
         (
@@ -785,6 +833,16 @@ def main(argv: list[str] | None = None) -> int:
             badges_dir / "license.svg",
             render_badge_svg("license", str(state["license_spdx"]), "#6366F1", _ICON_LICENSE),
             f"license: {state['license_spdx']}",
+        ),
+        (
+            badges_dir / "m8ven.svg",
+            render_badge_svg("M8ven MCP", m8ven_grade, "#059669", _ICON_BOLT),
+            f"M8ven MCP: {m8ven_grade}",
+        ),
+        (
+            badges_dir / "xerj.svg",
+            render_badge_svg("XERJ Corpus Hub", "contributor", "#7C3AED", _ICON_HUB),
+            "XERJ Corpus Hub: contributor",
         ),
     ]
 
