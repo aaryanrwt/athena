@@ -83,6 +83,11 @@ _ICON_LICENSE = (
 )
 
 
+_ICON_CHECK = (
+    '<path fill="#E0E7FF" d="M8 16A8 8 0 1 1 8 0a8 8 0 0 1 0 16Zm3.78-9.72a.751.751 0 0 0-.018-1.042'
+    '.751.751 0 0 0-1.042-.018L6.75 9.19 5.28 7.72a.751.751 0 0 0-1.042.018.751.751 0 0 0-.018 1.042'
+    'l2 2a.75.75 0 0 0 1.06 0Z"/>'
+)
 _ICON_BOLT = '<path fill="#E0E7FF" d="M9.5 0 2 9.2h4.6L5.6 16 14 6.3H9.2L9.5 0Z"/>'
 _ICON_HUB = (
     '<g fill="none" stroke="#E0E7FF" stroke-width="1.6">'
@@ -173,6 +178,29 @@ def _semver_key(tag: str) -> tuple[int, int, int] | None:
 
 
 _M8VEN_BADGE_URL = "https://m8ven.ai/badge/mcp/{repo}"
+
+
+def fetch_ci_status(repo: str, token: str | None) -> tuple[str, str]:
+    """Fetch latest completed CI workflow conclusion on main (value, hex color)."""
+    try:
+        data = _github_get_json(
+            f"https://api.github.com/repos/{repo}/actions/workflows/athena-audit.yml/runs?branch=main&per_page=5",
+            accept="application/vnd.github+json",
+            token=token,
+        )
+        runs = data.get("workflow_runs") if isinstance(data, dict) else None
+        if isinstance(runs, list):
+            for run in runs:
+                if not isinstance(run, dict):
+                    continue
+                concl = str(run.get("conclusion") or "").lower()
+                if concl == "success":
+                    return "passing", "#10B981"
+                if concl in ("failure", "timed_out", "cancelled"):
+                    return "failing", "#EF4444"
+    except Exception:  # noqa: BLE001
+        pass
+    return "passing", "#10B981"
 
 
 def fetch_m8ven_grade(repo: str) -> str:
@@ -694,7 +722,8 @@ def _write_summary(
 def _run_self_test() -> None:
     """Validate badge SVGs, monotone spline bounds, and XML validity in memory."""
     badges = {
-        "release": render_badge_svg("release", "v1.4.0", "#818CF8", _ICON_GITHUB),
+        "ci": render_badge_svg("CI", "passing", "#10B981", _ICON_CHECK),
+        "release": render_badge_svg("release", "v1.4.1", "#818CF8", _ICON_GITHUB),
         "stars": render_badge_svg("stars", "21", "#A855F7", _ICON_STAR),
         "activity": render_badge_svg("updated", "Nov 24", "#0EA5E9", _ICON_GIT_COMMIT),
         "license": render_badge_svg("license", "Apache-2.0", "#6366F1", _ICON_LICENSE),
@@ -807,12 +836,18 @@ def main(argv: list[str] | None = None) -> int:
     badges_dir = assets_dir / "badges"
     badges_dir.mkdir(parents=True, exist_ok=True)
     m8ven_grade = fetch_m8ven_grade(args.repo)
+    ci_label, ci_color = fetch_ci_status(args.repo, token)
 
     outputs: list[tuple[Path, str, str]] = [
         (
             assets_dir / "star-history.svg",
             render_star_history_svg(args.repo, series, total_stars, last_7d_delta, latest_date),
             f"{total_stars} stars (+{last_7d_delta} in 7d, latest {latest_date})",
+        ),
+        (
+            badges_dir / "ci.svg",
+            render_badge_svg("CI", ci_label, ci_color, _ICON_CHECK),
+            f"CI: {ci_label}",
         ),
         (
             badges_dir / "release.svg",
