@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner-v3.png" alt="Athena: Local-First Git and AST Intelligence" width="100%" />
+  <img src="assets/banner-v4.png" alt="Athena: Local-First Git and AST Intelligence" width="100%" />
 </p>
 
 <h1 align="center">Athena</h1>
