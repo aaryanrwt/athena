@@ -195,9 +195,9 @@ def main(argv: list[str] | None = None) -> int:
     p_analyze.add_argument("--target", default="HEAD", help="Target revision (HEAD, tag, branch, or WORKING_TREE)")
     p_analyze.add_argument("--max-commits", type=int, default=100, help="Maximum commits to inspect (1..500)")
     p_analyze.add_argument("--detail", choices=["complete", "summary"], default="complete", help="Response detail level (summary retains ev_<sha256> on disk for athena view)")
-    p_analyze.add_argument("--llm", action="store_true", help="Enable optional local LLM (qwen2.5-coder:7b / gemma:latest) enhancement")
+    p_analyze.add_argument("--llm", action="store_true", help="Enable optional local Ollama LLM enhancement")
     p_analyze.add_argument("--no-llm", action="store_true", help="Force deterministic AST/diff mode (default)")
-    p_analyze.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (e.g. qwen2.5-coder:7b, gemma:latest)")
+    p_analyze.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (any installed model)")
 
     # breaking-changes command
     p_brk = sub.add_parser("breaking-changes", help="Detect potential breaking changes requiring human review")
@@ -206,9 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     p_brk.add_argument("--target", default="HEAD", help="Target revision (HEAD, tag, branch, or WORKING_TREE)")
     p_brk.add_argument("--include-low-confidence", action="store_true", help="Include low-confidence findings")
     p_brk.add_argument("--detail", choices=["complete", "summary"], default="complete", help="Response detail level (summary retains ev_<sha256> on disk for athena view)")
-    p_brk.add_argument("--llm", action="store_true", help="Enable optional local LLM (qwen2.5-coder:7b / gemma:latest) enhancement")
+    p_brk.add_argument("--llm", action="store_true", help="Enable optional local Ollama LLM enhancement")
     p_brk.add_argument("--no-llm", action="store_true", help="Force deterministic AST/diff mode (default)")
-    p_brk.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (e.g. qwen2.5-coder:7b, gemma:latest)")
+    p_brk.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (any installed model)")
 
     # release-notes command
     p_rel = sub.add_parser("release-notes", help="Generate structured, evidence-backed release notes")
@@ -225,9 +225,9 @@ def main(argv: list[str] | None = None) -> int:
     p_rel.add_argument("--output", default=None, help="Optional relative file path to save Markdown release notes")
     p_rel.add_argument("--overwrite", action="store_true", help="Allow overwriting existing output file")
     p_rel.add_argument("--markdown-only", action="store_true", help="Print only rendered Markdown instead of JSON")
-    p_rel.add_argument("--llm", action="store_true", help="Enable optional local LLM (qwen2.5-coder:7b / gemma:latest) enhancement")
+    p_rel.add_argument("--llm", action="store_true", help="Enable optional local Ollama LLM enhancement")
     p_rel.add_argument("--no-llm", action="store_true", help="Force deterministic AST/diff mode (default)")
-    p_rel.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (e.g. qwen2.5-coder:7b, gemma:latest)")
+    p_rel.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (any installed model)")
 
     p_brk.add_argument(
         "--format",

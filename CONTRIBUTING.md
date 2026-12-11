@@ -65,6 +65,22 @@ When contributing changes to `src/athena/`, please preserve Athena's core invari
 
 ---
 
+## System Limitations & Where Contributors Can Help
+
+Athena is maintained on consumer hardware without paid subscriptions to every commercial agent CLI or cloud API. We keep our documentation strictly honest about what is live-verified vs. what needs community verification:
+
+1. **Unverified External Agent CLI Adapters (Need Active Subscribers):**
+   - Adapters for `claude-code`, `codex`, `cursor`, `hermes`, `pi`, and direct `anthropic` HTTP currently have **unit, stub, and preflight test coverage only** (not live end-to-end verification).
+   - If you hold an active subscription or local CLI setup for any of these tools, running `athena repair --provider <name> --apply` on a real repository branch and opening an issue or PR with live test findings is one of the highest-impact contributions you can make.
+2. **Missing Local Toolchains & Cross-Platform Coverage:**
+   - Live verification currently covers `13 of 14` languages (`Python`, `Go`, `Rust`, `TypeScript`, `JavaScript`, `C#`, `Java`, `Kotlin`, `PHP`, `C`, `C++`, `Ruby`, `Scala`). **Swift** (`swift build` / `swift test`) and **PHPUnit** / **RSpec** runners fail closed cleanly as `unverified_missing_toolchain` where not installed. Contributors on macOS or Linux with Swift/PHPUnit/RSpec toolchains can help validate live pass/fail coverage.
+3. **Hardware & Local Model Constraints:**
+   - Local Ollama testing is constrained by consumer GPU memory (requiring bounded context windows such as `ATHENA_OLLAMA_NUM_CTX=4096`). Contributors with larger GPUs or Apple Silicon unified memory can benchmark larger context windows and report latency/accuracy findings.
+4. **Multi-File Repair Scope & Language Edge Cases:**
+   - Improving safe multi-file candidate promotion (for module splits and cross-package refactors) and expanding deterministic mechanical codemods across all 14 languages without weakening AST assertion guards.
+
+---
+
 ## Pull Request Process
 
 1. Fork the repository and create a feature or bugfix branch from `main` (e.g. `fix/ast-kwonly-defaults` or `feat/rust-contract-scanner`).

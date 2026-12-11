@@ -2,6 +2,28 @@
 
 All notable changes to Athena are recorded here. The project follows semantic versioning.
 
+## 1.4.1
+
+### Added & Fixed (Community-Driven Upgrades)
+
+- **Strictly Fail-Closed Verification When Checks Are Disabled (`src/athena/verify_fix.py`)**:
+  - Added `unverified_checks_disabled` to `VerifyFixReport.verification_status`. Passing both `--no-typecheck` and `--no-tests` now returns `verified_ok=False` and `verification_confidence="none"` with an explicit `unverified_reasons` entry instead of silently returning `verified_pass`.
+- **Read-Only Candidate Context vs. Promoted Editable Allowlist (`src/athena/ai_providers.py`)**:
+  - Added `AIRepairTask.candidate_context` (`_collect_readonly_candidate_context`) to surface bounded read-only slices from modules imported by impacted tests and same-package sibling files referencing the changed symbol, strictly excluded from `allowed_files` unless promoted by the AST caller graph or a failing compiler/test traceback.
+- **AST-Level Test Call-Site vs. Assertion Preservation Guard (`src/athena/ai_providers.py`)**:
+  - Added `_validate_test_file_edit_preserves_assertions()` for Python test files so models can safely update broken call-site arguments/imports inside promoted test files while strictly rejecting edits that drop `assert` or `pytest.raises`/`assertRaises` counts, inject `skip`/`xfail` markers, or introduce trivial `assert True`/`assert False` cheats.
+- **Pre-Truncation Error Location Preservation & Higher Multi-Caller Capacity (`src/athena/verify_fix.py`, `src/athena/ai_providers.py`)**:
+  - Added `CommandCheckResult.error_locations` populated BEFORE 2,500-char `truncate_head_tail` excerpt clipping so mid-log traceback file paths are preserved into `feedback_for_ai` under `Additional failing locations:`.
+  - Raised default `max_extra_slices` (`4 -> 6`) and per-task `prioritized_callers` cap (`8 -> 12`) to prevent caller starvation on multi-caller breaks.
+- **Model-Agnostic Provider & Documentation Honesty (`src/athena/ai_providers.py`, `src/athena/cli.py`, `README.md`, `CONTRIBUTING.md`, `docs/integrations.md`)**:
+  - Removed hardcoded model defaults/suggestions (`gpt-4o-mini`, `claude-sonnet-4-5`, `qwen2.5-coder:7b` in CLI help) so users explicitly choose any compatible local or hosted model via `--model`, `ATHENA_AI_MODEL`, or `ATHENA_OLLAMA_MODEL`.
+  - Moved experimental/unverified external agent CLI adapters (`claude-code`, `codex`, `cursor`, `hermes`, `pi`) and direct `anthropic` HTTP into `CONTRIBUTING.md` under **System Limitations & Where Contributors Can Help**, advertising only live-verified providers (`handoff`, `ollama`, `openai-compat`) in `README.md`.
+- **Big-Tech 120-Commit Evaluation & New Unit Tests (`tests/test_v140_codemods_and_ai_repair.py`)**:
+  - Audited **`120` real commits** across 3 big-tech repositories (`openai/openai-python` `40`, `microsoft/markitdown` `40`, `anthropics/anthropic-sdk-python` `40`): **`0 / 120` crashes**, **`34` breaking findings**, **`0` false safe edits**, and **`82.50%` (`132 / 160`) top-20 impacted-test recall** across `59` test-modifying commits.
+  - Verified **`19 / 19` (`100.0%`)** on `tests/evaluation/run_quality_benchmark.py`.
+  - Live-tested `openai/openai-agents-python@0d4a52b56` (`usage_delta` removed, `13` broken callers): raising the caller cap (`8 -> 12`) with pre-truncation error locations enabled `nvidia/nemotron-3.5-bolt-e4b` to eliminate **`13 / 13` (`100%`) broken AST callers** across `4` files while `verify-fix` caught the remaining behavioral test mismatch and restored every file bit-for-bit (`100%` SHA-256 rollback).
+  - Added 4 unit tests covering `unverified_checks_disabled`, read-only `candidate_context` isolation, AST test-assertion preservation, and pre-truncation `error_locations`.
+
 ## 1.4.0
 
 ### Added & Fixed

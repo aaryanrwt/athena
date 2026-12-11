@@ -29,6 +29,7 @@ from athena.ai_providers import (
     SUPPORTED_AI_PROVIDERS,
     augment_repair_tasks_with_error_slices,
     build_ai_repair_tasks,
+    extract_error_file_locations,
     invoke_ai_provider_for_task,
     resolve_ai_provider,
 )
@@ -58,6 +59,7 @@ class CommandCheckResult(BaseModel):
     duration_ms: float = 0.0
     output_excerpt: str = ""
     truncated: bool = False
+    error_locations: list[str] = Field(default_factory=list)
 
 
 class VerifyFixReport(BaseModel):
@@ -70,6 +72,7 @@ class VerifyFixReport(BaseModel):
         "verified_fail",
         "unverified_missing_toolchain",
         "unverified_no_checks",
+        "unverified_checks_disabled",
         "error",
     ] = "verified_fail"
     verification_confidence: Literal["high", "medium", "low", "none"] = "none"
@@ -884,6 +887,11 @@ def _exec_check_cmd(
             dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             combined = "\n".join(part for part in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if part)
             redacted = redact_secrets(combined)
+            err_locs = (
+                [f"{p}:{ln}" for p, ln in extract_error_file_locations(repo_root, redacted, max_locations=12)]
+                if proc.returncode != 0
+                else []
+            )
             excerpt, was_trunc, _ = truncate_head_tail(redacted, max_chars=2500)
             return CommandCheckResult(
                 tool=tool_name,
@@ -893,6 +901,7 @@ def _exec_check_cmd(
                 duration_ms=dur_ms,
                 output_excerpt=excerpt,
                 truncated=was_trunc,
+                error_locations=err_locs,
             )
         except subprocess.TimeoutExpired as exc:
             dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -951,6 +960,11 @@ def _exec_check_cmd(
         dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         combined = "\n".join(part for part in ((raw_out or "").strip(), (raw_err or "").strip()) if part)
         redacted = redact_secrets(combined)
+        err_locs = (
+            [f"{p}:{ln}" for p, ln in extract_error_file_locations(repo_root, redacted, max_locations=12)]
+            if child.returncode != 0
+            else []
+        )
         excerpt, was_trunc, _ = truncate_head_tail(redacted, max_chars=2500)
         return CommandCheckResult(
             tool=tool_name,
@@ -960,6 +974,7 @@ def _exec_check_cmd(
             duration_ms=dur_ms,
             output_excerpt=excerpt,
             truncated=was_trunc,
+            error_locations=err_locs,
         )
     except subprocess.TimeoutExpired:
         if sys.platform == "win32":
@@ -1192,12 +1207,20 @@ def verify_fix_state(
 
     if broken_callers_total > 0 or tc_failed or tests_failed:
         verified_ok = False
-        v_status: Literal["verified_pass", "verified_fail", "unverified_missing_toolchain", "unverified_no_checks", "error"] = "verified_fail"
+        v_status: Literal[
+            "verified_pass",
+            "verified_fail",
+            "unverified_missing_toolchain",
+            "unverified_no_checks",
+            "unverified_checks_disabled",
+            "error",
+        ] = "verified_fail"
         v_confidence: Literal["high", "medium", "low", "none"] = "high" if (tc_failed or tests_failed) else "medium"
     elif not run_typecheck and not run_tests:
-        verified_ok = True
-        v_status = "verified_pass"
-        v_confidence = "low"
+        unverified_reasons.append("All verification checks were explicitly disabled (--no-typecheck and --no-tests).")
+        verified_ok = False
+        v_status = "unverified_checks_disabled"
+        v_confidence = "none"
     else:
         missing_tools = list(
             dict.fromkeys(r.tool for r in (*typecheck_results, *test_results) if r.status == "skipped_tool_missing")
@@ -1236,12 +1259,21 @@ def verify_fix_state(
     feedback_parts: list[str] = []
     if caller_feedback_lines:
         feedback_parts.append("AST Breaking Callers:\n" + "\n".join(caller_feedback_lines))
+    extra_error_locs: list[str] = []
     for r in typecheck_results:
         if r.status in ("failed", "timed_out"):
             feedback_parts.append(f"Typecheck `{r.tool}` failed:\n{r.output_excerpt}")
+            for loc in r.error_locations:
+                if loc not in r.output_excerpt and loc not in extra_error_locs:
+                    extra_error_locs.append(loc)
     for r in test_results:
         if r.status in ("failed", "timed_out"):
             feedback_parts.append(f"Tests `{r.tool}` failed:\n{r.output_excerpt}")
+            for loc in r.error_locations:
+                if loc not in r.output_excerpt and loc not in extra_error_locs:
+                    extra_error_locs.append(loc)
+    if extra_error_locs:
+        feedback_parts.append("Additional failing locations:\n" + "\n".join(f"- {loc}" for loc in extra_error_locs[:12]))
     if unverified_reasons:
         feedback_parts.append("Verification incomplete:\n" + "\n".join(f"- {u}" for u in unverified_reasons))
     feedback_str = redact_secrets("\n\n".join(feedback_parts))

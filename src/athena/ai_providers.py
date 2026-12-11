@@ -104,6 +104,7 @@ class AIRepairTask(BaseModel):
     new_signature: str | None = None
     definition_diff_excerpt: str = ""
     target_callers: list[CallerContextSlice] = Field(default_factory=list)
+    candidate_context: list[CallerContextSlice] = Field(default_factory=list)
     allowed_files: list[str] = Field(default_factory=list)
     affected_tests: list[str] = Field(default_factory=list)
     instructions: str
@@ -267,7 +268,7 @@ def discover_ai_providers(ollama_url: str = DEFAULT_OLLAMA_BASE_URL) -> list[AIP
     oa_url = (os.environ.get("ATHENA_AI_BASE_URL") or "https://api.openai.com/v1").strip()
     parsed_host = urlparse(oa_url).netloc or oa_url
     oa_avail = bool(oa_key or os.environ.get("ATHENA_AI_BASE_URL", "").strip())
-    oa_model = os.environ.get("ATHENA_AI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+    oa_model = os.environ.get("ATHENA_AI_MODEL", "").strip() or None
     statuses.append(
         AIProviderStatus(
             provider="openai-compat",
@@ -280,7 +281,7 @@ def discover_ai_providers(ollama_url: str = DEFAULT_OLLAMA_BASE_URL) -> list[AIP
 
     # 5. Anthropic Messages API
     ant_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    ant_model = os.environ.get("ATHENA_ANTHROPIC_MODEL", "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+    ant_model = os.environ.get("ATHENA_ANTHROPIC_MODEL", "").strip() or None
     statuses.append(
         AIProviderStatus(
             provider="anthropic",
@@ -558,7 +559,7 @@ def augment_repair_tasks_with_error_slices(
     feedback_text: str,
     *,
     context_radius: int = 15,
-    max_extra_slices: int = 4,
+    max_extra_slices: int = 6,
 ) -> list[AIRepairTask]:
     """Inject bounded context slices and allowlisted paths for files flagged in verification feedback."""
     if not tasks or not feedback_text.strip():
@@ -618,6 +619,161 @@ def augment_repair_tasks_with_error_slices(
     return [redact_model(t) for t in updated]
 
 
+def _collect_readonly_candidate_context(
+    repo_root: Path,
+    extraction: RawRangeExtraction,
+    symbol_name: str,
+    def_file: str,
+    existing_files: set[str],
+    affected_tests: list[str],
+    file_cache: dict[str, list[str]],
+    *,
+    context_radius: int = 12,
+    max_candidates: int = 3,
+) -> list[CallerContextSlice]:
+    """Collect bounded read-only candidate slices from test imports and same-package matches.
+
+    Candidates are strictly read-only context and are NEVER added to ``allowed_files`` unless
+    promoted by the AST caller graph or a failing compiler/test traceback.
+    """
+    if not symbol_name or len(symbol_name) < 2 or max_candidates < 1:
+        return []
+    sym_re = re.compile(rf"\b{re.escape(symbol_name)}\b")
+    candidate_paths: list[str] = []
+
+    # 1. Inspect modules imported by affected tests
+    def _resolve_py_mod(mod_name: str) -> str | None:
+        parts = [p for p in mod_name.split(".") if p]
+        if not parts:
+            return None
+        for prefix in ("", "src"):
+            base = (repo_root / prefix) if prefix else repo_root
+            for tail in (Path(*parts).with_suffix(".py"), Path(*parts) / "__init__.py"):
+                cand = base / tail
+                if cand.is_file() and is_safe_repo_file(repo_root, cand):
+                    try:
+                        return cand.resolve().relative_to(repo_root.resolve()).as_posix()
+                    except (OSError, ValueError):
+                        continue
+        return None
+
+    import_re = re.compile(r"^\s*(?:from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import|import\s+([A-Za-z_][A-Za-z0-9_.]*))", re.MULTILINE)
+    for t_rel in affected_tests[:6]:
+        t_path = repo_root / t_rel
+        if not t_path.is_file() or not is_safe_repo_file(repo_root, t_path):
+            continue
+        try:
+            t_txt = decode_bytes_safely(t_path.read_bytes())[:16000]
+        except OSError:
+            continue
+        for m in import_re.finditer(t_txt):
+            mod = m.group(1) or m.group(2) or ""
+            resolved = _resolve_py_mod(mod)
+            if resolved and resolved not in existing_files and resolved not in candidate_paths:
+                candidate_paths.append(resolved)
+
+    # 2. Same-package sibling source files referencing the changed symbol
+    def_dir = (repo_root / def_file).parent
+    if def_dir.is_dir():
+        try:
+            for sib in sorted(def_dir.iterdir()):
+                if not sib.is_file() or sib.suffix.lower() not in (".py", ".ts", ".tsx", ".js", ".go", ".rs", ".java", ".cs", ".h", ".hpp"):
+                    continue
+                if not is_safe_repo_file(repo_root, sib):
+                    continue
+                try:
+                    sib_rel = sib.resolve().relative_to(repo_root.resolve()).as_posix()
+                except (OSError, ValueError):
+                    continue
+                if sib_rel not in existing_files and sib_rel not in candidate_paths:
+                    candidate_paths.append(sib_rel)
+        except OSError:
+            pass
+
+    slices: list[CallerContextSlice] = []
+    for rel_p in candidate_paths:
+        if _is_test_file_for_selection(rel_p):
+            continue
+        p_disk = repo_root / rel_p
+        if not p_disk.is_file() or not is_safe_repo_file(repo_root, p_disk):
+            continue
+        try:
+            lines = file_cache.get(rel_p)
+            if lines is None:
+                lines = decode_bytes_safely(p_disk.read_bytes()).splitlines()
+                file_cache[rel_p] = lines
+        except OSError:
+            continue
+        hit_line: int | None = None
+        for idx_ln, ln_txt in enumerate(lines, start=1):
+            if sym_re.search(ln_txt):
+                hit_line = idx_ln
+                break
+        if hit_line is None:
+            continue
+        s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
+            repo_root, extraction, rel_p, hit_line, context_radius, file_cache
+        )
+        if not window_txt:
+            continue
+        slices.append(
+            CallerContextSlice(
+                file_path=rel_p,
+                line_number=hit_line,
+                enclosing_symbol="readonly_candidate",
+                snippet=redact_secrets(lines[hit_line - 1].strip()[:180]),
+                start_line=s_ln,
+                end_line=e_ln,
+                context_window=window_txt,
+                file_imports=imports_hdr,
+            )
+        )
+        if len(slices) >= max_candidates:
+            break
+
+    return slices
+
+
+def _validate_test_file_edit_preserves_assertions(orig_source: str, new_source: str) -> str | None:
+    """Ensure Python test-file edits preserve assertion & raises counts and do not skip or cheat tests."""
+    try:
+        orig_tree = ast.parse(orig_source)
+        new_tree = ast.parse(new_source)
+    except SyntaxError:
+        return "replacement produced invalid Python syntax (SyntaxError)."
+
+    def _stats(tree: ast.AST) -> tuple[int, int, int, int]:
+        asserts = 0
+        raises = 0
+        skips = 0
+        trivial_asserts = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assert):
+                asserts += 1
+                if isinstance(node.test, ast.Constant) and node.test.value in (True, False):
+                    trivial_asserts += 1
+            elif isinstance(node, ast.Call):
+                fn = node.func
+                attr = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+                if attr in ("raises", "assertRaises", "assertRaisesRegex", "assertWarns"):
+                    raises += 1
+                elif attr in ("skip", "skipIf", "skipUnless", "xfail"):
+                    skips += 1
+        return asserts, raises, skips, trivial_asserts
+
+    o_ass, o_rai, o_skp, o_triv = _stats(orig_tree)
+    n_ass, n_rai, n_skp, n_triv = _stats(new_tree)
+    if n_ass < o_ass:
+        return f"test-weakening edit prohibited (assert count dropped from {o_ass} to {n_ass})."
+    if n_rai < o_rai:
+        return f"test-weakening edit prohibited (raises/assertRaises count dropped from {o_rai} to {n_rai})."
+    if n_skp > o_skp:
+        return "test-weakening edit prohibited (added skip/xfail marker to test)."
+    if n_triv > o_triv:
+        return "test-weakening edit prohibited (introduced trivial assert True/False)."
+    return None
+
+
 def build_ai_repair_tasks(
     repo_root: Path,
     extraction: RawRangeExtraction,
@@ -675,7 +831,7 @@ def build_ai_repair_tasks(
         prioritized_callers = sorted(
             finding.affected_callers,
             key=lambda c: (not c.arity_mismatch_detected, c.caller_file, c.line_number),
-        )[:8]
+        )[:12]
         for c in prioritized_callers:
             _account_file(c.caller_file)
             s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
@@ -718,6 +874,18 @@ def build_ai_repair_tasks(
         if draft_list:
             draft_note = f" Mechanical draft hint (replace TODO_VALUE / placeholder with real value): {draft_list[0]}"[:400]
 
+        readonly_candidates = _collect_readonly_candidate_context(
+            repo_root,
+            extraction,
+            sym,
+            finding.file_path,
+            existing_files=set(allowed_files),
+            affected_tests=(affected_tests or [])[:8],
+            file_cache=file_cache,
+            context_radius=min(12, context_radius),
+            max_candidates=3,
+        )
+
         instructions = (
             f"Repair breaking change ({finding.change_kind}) on `{sym}` defined in `{finding.file_path}`. "
             f"Old contract: `{finding.old_signature or 'N/A'}`; New contract: `{finding.new_signature or 'removed'}`. "
@@ -735,6 +903,7 @@ def build_ai_repair_tasks(
             new_signature=finding.new_signature,
             definition_diff_excerpt=def_diff,
             target_callers=caller_slices,
+            candidate_context=readonly_candidates,
             allowed_files=allowed_files,
             affected_tests=(affected_tests or [])[:8],
             instructions=instructions,
@@ -777,6 +946,11 @@ def _build_ai_repair_prompt(task: AIRepairTask, *, feedback: str = "") -> str:
         blocks.append(
             f"[Caller slice: {cs.file_path}:{cs.start_line}-{cs.end_line} (call at L{cs.line_number})]\n"
             + wrap_untrusted_repo_data(cs.context_window)
+        )
+    for rc in task.candidate_context[:3]:
+        blocks.append(
+            f"[Read-only candidate context (DO NOT edit unless listed in allowed_files): {rc.file_path}:{rc.start_line}-{rc.end_line}]\n"
+            + wrap_untrusted_repo_data(rc.context_window)
         )
     if feedback.strip():
         blocks.append(
@@ -935,32 +1109,37 @@ def _validate_and_convert_ai_edits(
         lines = disk_lines_cache[fp]
         valid_edits = edits
         if fp.endswith(".py"):
+            orig_src = "\n".join(lines)
             orig_parses = True
             try:
-                ast.parse("\n".join(lines))
+                ast.parse(orig_src)
             except SyntaxError:
                 orig_parses = False
             if orig_parses:
-                def _renders_valid_py(cand_edits: list[FixEdit]) -> bool:
+                is_py_test = _is_test_file_for_selection(fp)
+
+                def _validate_py_edits(cand_edits: list[FixEdit]) -> str | None:
                     buf = list(lines)
                     for ed in sorted(cand_edits, key=lambda e: (e.start_line, e.end_line), reverse=True):
                         rep_lns = ed.replacement_text.splitlines() if ed.replacement_text != "" else []
                         buf[ed.start_line - 1 : ed.end_line] = rep_lns
+                    new_src = "\n".join(buf)
                     try:
-                        ast.parse("\n".join(buf))
-                        return True
+                        ast.parse(new_src)
                     except SyntaxError:
-                        return False
+                        return "replacement produced invalid Python syntax (SyntaxError)."
+                    if is_py_test:
+                        return _validate_test_file_edit_preserves_assertions(orig_src, new_src)
+                    return None
 
-                if not _renders_valid_py(edits):
+                if _validate_py_edits(edits) is not None:
                     kept: list[FixEdit] = []
                     for ed in edits:
-                        if _renders_valid_py([*kept, ed]):
+                        reason = _validate_py_edits([*kept, ed])
+                        if reason is None:
                             kept.append(ed)
                         elif rejection_reasons is not None:
-                            rejection_reasons.append(
-                                f"Rejected edit in '{fp}': replacement produced invalid Python syntax (SyntaxError)."
-                            )
+                            rejection_reasons.append(f"Rejected edit in '{fp}': {reason}")
                     valid_edits = kept
         if not valid_edits:
             continue
@@ -1362,7 +1541,15 @@ def invoke_ai_provider_for_task(
             timeout_sec=timeout_sec,
         )
     elif resolved.provider == "openai-compat":
-        chosen_model = chosen_model or "gpt-4o-mini"
+        chosen_model = chosen_model or os.environ.get("ATHENA_AI_MODEL", "").strip() or None
+        if not chosen_model:
+            return AIProviderPatchResult(
+                provider="openai-compat",
+                model=None,
+                task_id=task.task_id,
+                status="error",
+                error_message="No model specified for openai-compat. Pass --model <model-id> or set ATHENA_AI_MODEL.",
+            )
         raw_reply, err = _invoke_openai_compat_repair(
             prompt,
             chosen_model,
@@ -1370,7 +1557,15 @@ def invoke_ai_provider_for_task(
             timeout_sec=timeout_sec,
         )
     elif resolved.provider == "anthropic":
-        chosen_model = chosen_model or "claude-sonnet-4-5"
+        chosen_model = chosen_model or os.environ.get("ATHENA_ANTHROPIC_MODEL", "").strip() or None
+        if not chosen_model:
+            return AIProviderPatchResult(
+                provider="anthropic",
+                model=None,
+                task_id=task.task_id,
+                status="error",
+                error_message="No model specified for anthropic. Pass --model <model-id> or set ATHENA_ANTHROPIC_MODEL.",
+            )
         raw_reply, err = _invoke_anthropic_repair(
             prompt,
             chosen_model,

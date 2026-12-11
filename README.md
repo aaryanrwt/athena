@@ -34,7 +34,7 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 - **Breaking-change detection** across 14 languages using Python `ast` and Tree-sitter, with full caller blast radius.
 - **Impacted test selection** ranked by changed symbols and their callers.
 - **Deterministic fixes** for mechanical refactors (renames, keyword changes, argument swaps, `None` guards, docstring sync) with zero false edits on real-world replays.
-- **AI-assisted repair** through local models, hosted OpenAI-compatible or Anthropic APIs, or MCP agents such as Claude Code, Codex, and Cursor.
+- **AI-assisted repair** through local Ollama models, any OpenAI-compatible HTTP endpoint, or zero-key MCP `handoff`.
 - **Fail-closed verification** that reports success only when compilers and tests actually ran and passed.
 - **Bit-exact rollback** that preserves line endings, BOMs, and unrelated uncommitted work.
 
@@ -93,7 +93,7 @@ flowchart LR
 1. **Map.** `athena map` and `athena graph` index exports and call sites into a local graph at `.athena/graph.json`.
 2. **Detect.** `athena breaking-changes` identifies removed symbols, new required parameters, changed defaults, and argument shifts, then traces every affected caller. Dynamic code paths such as `getattr` and `eval` are reported as partial rather than silently ignored.
 3. **Fix.** `athena fix` applies patches only when they are provably safe. Semantic changes are routed to review or to AI-assisted repair.
-4. **Verify.** `athena verify-fix` runs the relevant toolchain (for example `pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) and returns `verified_pass` only when checks ran and passed. Missing toolchains are reported as unverified, never as success.
+4. **Verify.** `athena verify-fix` runs the relevant toolchain (for example `pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) and returns `verified_pass` only when checks ran and passed. Missing toolchains or explicitly disabled checks (`--no-typecheck --no-tests`) are reported as unverified (`unverified_missing_toolchain` or `unverified_checks_disabled`), never as success.
 
 **Supported languages:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby, and Scala.
 
@@ -112,23 +112,23 @@ The full reference for all 21 subcommands is in [docs/cli-examples.md](docs/cli-
 
 ## AI-Assisted Repair
 
-`athena repair` sends only the affected caller slices, the definition diff, and any files flagged by compiler or test errors to the model. Edits are restricted to an allowlist of files inside the repository, guarded against syntax errors and test tampering, and verified before being kept.
+`athena repair` sends only the affected caller slices, the full definition diff, read-only candidate context (from test imports and sibling files), and any files flagged by compiler or test errors to the model. Edits are restricted to an allowlist of files inside the repository, guarded against syntax errors and AST-level test assertion weakening, and verified before being kept.
 
 ```bash
-# Hand context to the active MCP agent (Claude Code, Codex, Cursor)
+# Hand bounded context to any active MCP client (zero extra API keys)
 athena repair . --base main --target WORKING_TREE --provider handoff
 
-# Local model through Ollama
-athena repair . --base main --target WORKING_TREE --provider ollama --model qwen3:8b --apply
+# Any local model through Ollama
+athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
 
-# Any OpenAI-compatible endpoint
+# Any OpenAI-compatible HTTP endpoint
 athena repair . --base main --target WORKING_TREE --provider openai-compat \
-  --base-url <endpoint-url> --model <model-name> --apply
+  --base-url <endpoint-url> --model <your-model> --apply
 ```
 
-Supported providers: `handoff`, `ollama`, `openai-compat`, `anthropic`, `claude-code`, `codex`, `cursor`, `hermes`, and `pi`. Use `--provider auto` to select the first available provider.
+Live-verified providers: `handoff`, `ollama`, and `openai-compat` (use `--provider auto` to detect what is available). Athena does not require any specific model; pass `--model` or set `ATHENA_AI_MODEL` / `ATHENA_OLLAMA_MODEL` for whichever model fits your hardware. Experimental CLI adapters (`claude-code`, `codex`, `cursor`, `hermes`, `pi`) and direct `anthropic` HTTP are mock/preflight-tested only and need community contributors with active subscriptions to verify live (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-> **Recommendation:** On machines with limited GPU memory, keep detection and verification local and use `handoff` or a hosted model for complex semantic refactors.
+> **Recommendation:** On machines with limited GPU memory, keep detection and verification local and use `handoff` or a hosted endpoint for complex semantic refactors.
 
 ## MCP and CI Integration
 
@@ -148,7 +148,7 @@ GitHub Actions:
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.0
+- uses: aaryanrwt/athena@v1.4.1
 ```
 
 Docker, pre-commit hooks, optional Rust acceleration, and provider configuration are covered in [docs/integrations.md](docs/integrations.md).
@@ -161,29 +161,33 @@ All results are measured on real open-source commit history. No results are filt
 
 | Metric | Result |
 | :--- | :--- |
-| Historical breaking commits replayed | 74 commits, 15 repositories, 14 languages |
-| False edits | 0 across 94 real commits |
+| Big-tech audit (v1.4.1) | 120 commits across `openai/openai-python`, `microsoft/markitdown`, and `anthropics/anthropic-sdk-python` (0 crashes, 0 false safe edits, 82.50% top-20 test recall) |
+| Multi-language historical replay | 74 commits, 15 repositories, 14 languages (0 crashes, 0 false edits across 94 commits, 60.75% top-20 / 79.56% unlimited recall) |
+| Ground-truth precision/recall suite | 19 of 19 scenarios passed (100.0%) |
 | False green verifications | 0 |
-| Impacted test recall | 60.75% (top 20), 79.56% (unlimited) |
 | Live toolchain verification | 13 of 14 languages |
-| Rollback integrity | 18 of 18 bit-exact |
+| Rollback integrity | 100% bit-exact (18/18 audit + 128/128 live failed AI runs) |
 
-**AI-assisted repair: 50 unfiltered Python commits across 11 repositories**
+**AI-assisted repair (reference models used in testing, not required defaults)**
 
-| Model | Pass@1 | Pass@3 | Rollback integrity | False greens |
+*50 unfiltered Python commits across 11 repositories:*
+
+| Reference model tested | Pass@1 | Pass@3 | Rollback integrity | False greens |
 | :--- | :---: | :---: | :---: | :---: |
 | `nemotron-3-ultra-550b` (hosted) | 6.0% | 8.0% | 46 of 46 | 0 |
 | `qwen3:8b` (local, Ollama) | 4.0% | 8.0% | 46 of 46 | 0 |
 
-**AI-assisted repair: 12 curated commits across 5 languages**
+*12 curated commits across 5 languages:*
 
-| Model | Pass@1 | Pass@3 |
+| Reference model tested | Pass@1 | Pass@3 |
 | :--- | :---: | :---: |
 | `nemotron-3-ultra-550b` (hosted) | 50.0% | 50.0% |
 | `laguna-xs-2.1` (hosted) | 16.7% | 33.3% |
 | `qwen2.5-coder:7b` (local, Ollama) | 16.7% | 16.7% |
 
-The unfiltered suite is intentionally harder: most upstream breaking commits change several modules and tests together, so no caller-only repair can pass. In every unsuccessful case, verification rejected the change and the repository was restored exactly. Methodology and per-repository results are in [docs/evaluation.md](docs/evaluation.md).
+On `openai/openai-agents-python@0d4a52b56`, raising the per-task caller cap (`8 -> 12`) with pre-truncation error location preservation eliminated all 13 of 13 broken AST callers across 4 files (`nvidia/nemotron-3.5-bolt-e4b`), while fail-closed verification caught the remaining behavioral test mismatch and restored all bytes bit-for-bit.
+
+The unfiltered suite is intentionally harder: most upstream breaking commits change several modules and tests together, so no caller-only repair can pass. In every unsuccessful case, verification rejected the change and the repository was restored exactly. Methodology, system limitations, and per-repository results are in [docs/evaluation.md](docs/evaluation.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 

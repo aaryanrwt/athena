@@ -447,11 +447,11 @@ def test_ai_providers_security_discovery_and_mocked_transports(
     assert r_ol.status == "ok" and len(r_ol.patches) == 1
 
     monkeypatch.setenv("OPENAI_API_KEY", secret_oa)
-    r_oa = invoke_ai_provider_for_task(repo, task, provider="openai-compat")
+    r_oa = invoke_ai_provider_for_task(repo, task, provider="openai-compat", model="test-model")
     assert r_oa.status == "ok"
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", secret_ant)
-    r_ant = invoke_ai_provider_for_task(repo, task, provider="anthropic")
+    r_ant = invoke_ai_provider_for_task(repo, task, provider="anthropic", model="test-model")
     assert r_ant.status == "ok"
 
     monkeypatch.setattr("athena.ai_providers.shutil.which", lambda cmd: f"/fake/bin/{cmd}")
@@ -627,7 +627,7 @@ def test_cli_verify_fix_repair_doctor_and_mcp_v140(
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "v2")
 
-    assert __version__ == "1.4.0"
+    assert __version__ == "1.4.1"
     assert detect_available_toolchains(repo)["available"]["python"] is True
 
     assert cli_main(["doctor", str(repo)]) == 0
@@ -1778,3 +1778,168 @@ def test_closed_loop_iteration2_repairs_compiler_flagged_sibling_file(
     assert len(rep.iterations) == 2
     assert "extra_helper.py" in seen_allowed[-1]
     assert "return 2" in (repo / "extra_helper.py").read_text(encoding="utf-8")
+
+
+def test_verify_fix_disabled_checks_fails_closed_unverified_checks_disabled(tmp_path: Path) -> None:
+    repo = tmp_path / "disabled_checks"
+    _init_repo(repo)
+    (repo / "mod.py").write_text("def greet(name: str) -> str:\n    return f'hi {name}'\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "mod.py").write_text("def greet(name: str) -> str:\n    return f'hello {name}'\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    vf = verify_fix_state(repo, base_ref="v1", target_ref="HEAD", run_typecheck=False, run_tests=False)
+    assert vf.status == "ok"
+    assert vf.verified_ok is False
+    assert vf.verification_status == "unverified_checks_disabled"
+    assert vf.verification_confidence == "none"
+    assert any("disabled" in r.lower() for r in vf.unverified_reasons)
+
+
+def test_readonly_candidate_context_not_in_allowed_files_until_promoted(tmp_path: Path) -> None:
+    from athena.ai_providers import _build_ai_repair_prompt
+
+    repo = tmp_path / "candidate_ctx"
+    _init_repo(repo)
+    (repo / "pkg").mkdir()
+    (repo / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "pkg" / "core.py").write_text("def compute(x: int) -> int:\n    return x + 1\n", encoding="utf-8")
+    (repo / "pkg" / "helper.py").write_text("from pkg.core import compute\nHELPER_REF = compute\n", encoding="utf-8")
+    (repo / "app.py").write_text("from pkg.core import compute\ndef main() -> int:\n    return compute(5)\n", encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_app.py").write_text("import pkg.helper\nfrom app import main\ndef test_m():\n    assert main() == 6\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "pkg" / "core.py").write_text("def compute(x: int, factor: int) -> int:\n    return x * factor\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 breaking")
+
+    ext = extract_revision_range_data(repo, base_ref="v1", target_ref="HEAD")
+    struct = run_structural_code_analysis(ext)
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False, _extraction=ext, _structural=struct)
+    tasks = build_ai_repair_tasks(repo, ext, struct, plan, affected_tests=["tests/test_app.py"])
+    assert tasks
+    t = tasks[0]
+    cand_files = [c.file_path for c in t.candidate_context]
+    assert "pkg/helper.py" in cand_files
+    assert "pkg/helper.py" not in t.allowed_files
+    prompt = _build_ai_repair_prompt(t)
+    assert "Read-only candidate context" in prompt
+    assert "pkg/helper.py" in prompt
+
+
+def test_ast_test_assertion_guard_allows_callsite_update_blocks_assertion_weakening(tmp_path: Path) -> None:
+    from athena.ai_providers import _validate_and_convert_ai_edits
+
+    repo = tmp_path / "test_guard"
+    _init_repo(repo)
+    (repo / "tests").mkdir()
+    test_file = repo / "tests" / "test_api.py"
+    test_file.write_text(
+        "from api import calc\n\n"
+        "def test_calc():\n"
+        "    res = calc(2)\n"
+        "    assert res == 4\n",
+        encoding="utf-8",
+    )
+    task = AIRepairTask(
+        task_id="task_001",
+        finding_id="brk_001",
+        symbol_name="calc",
+        change_kind="signature_changed",
+        definition_file="api.py",
+        allowed_files=["tests/test_api.py"],
+        instructions="Update call site only.",
+    )
+
+    # 1. Valid call-site update preserving assert res == 4 -> ALLOWED
+    rejs_ok: list[str] = []
+    ok_patches = _validate_and_convert_ai_edits(
+        repo,
+        task,
+        {
+            "summary": "update call site",
+            "edits": [
+                {
+                    "file_path": "tests/test_api.py",
+                    "start_line": 4,
+                    "end_line": 4,
+                    "original_text": "    res = calc(2)",
+                    "replacement_text": "    res = calc(2, scale=2)",
+                }
+            ],
+        },
+        provider="ollama",
+        rejection_reasons=rejs_ok,
+    )
+    assert len(ok_patches) == 1 and not rejs_ok
+
+    # 2. Deleting assert statement -> REJECTED
+    rejs_drop: list[str] = []
+    drop_patches = _validate_and_convert_ai_edits(
+        repo,
+        task,
+        {
+            "summary": "delete assert",
+            "edits": [
+                {
+                    "file_path": "tests/test_api.py",
+                    "start_line": 5,
+                    "end_line": 5,
+                    "original_text": "    assert res == 4",
+                    "replacement_text": "    pass",
+                }
+            ],
+        },
+        provider="ollama",
+        rejection_reasons=rejs_drop,
+    )
+    assert not drop_patches and any("assert count dropped" in r for r in rejs_drop)
+
+    # 3. Replacing check with trivial assert True -> REJECTED
+    rejs_triv: list[str] = []
+    triv_patches = _validate_and_convert_ai_edits(
+        repo,
+        task,
+        {
+            "summary": "cheat assert",
+            "edits": [
+                {
+                    "file_path": "tests/test_api.py",
+                    "start_line": 5,
+                    "end_line": 5,
+                    "original_text": "    assert res == 4",
+                    "replacement_text": "    assert True",
+                }
+            ],
+        },
+        provider="ollama",
+        rejection_reasons=rejs_triv,
+    )
+    assert not triv_patches and any("trivial assert" in r for r in rejs_triv)
+
+
+def test_pre_truncation_error_locations_preserved_beyond_2500_chars(tmp_path: Path, monkeypatch) -> None:
+    from athena.verify_fix import _exec_check_cmd
+
+    repo = tmp_path / "trunc_loc"
+    _init_repo(repo)
+    (repo / "mid_module.py").write_text("x = 1\ny = 2\nz = 3\n", encoding="utf-8")
+
+    # Put the real file:line error right in the middle of a 6000-char stdout so head/tail truncation cuts it
+    long_stdout = ("A" * 2400) + "\nFile \"mid_module.py\", line 2, in run\n" + ("B" * 2400)
+    monkeypatch.setattr(
+        "athena.verify_fix.subprocess.run",
+        lambda *a, **kw: SimpleNamespace(returncode=1, stdout=long_stdout, stderr=""),
+    )
+    res = _exec_check_cmd("pytest", ["pytest"], repo, timeout_sec=10)
+    assert res.status == "failed"
+    assert res.truncated is True
+    assert "mid_module.py:2" not in res.output_excerpt
+    assert "mid_module.py:2" in res.error_locations

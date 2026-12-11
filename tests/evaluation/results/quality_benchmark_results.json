@@ -18,7 +18,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 2,
-      "duration_ms": 5.7
+      "duration_ms": 23.76
     },
     {
       "scenario_id": "SCENARIO-02",
@@ -32,7 +32,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.31
+      "duration_ms": 0.5
     },
     {
       "scenario_id": "SCENARIO-03",
@@ -41,12 +41,12 @@
       "expected_breaking": true,
       "detected_breaking_mode_a": true,
       "pass_mode_a": true,
-      "mode_a_details": "Detected parameter removed breaking change: [\"Removed parameter(s) ['timeout'] from 'connect' without *args/**kwargs absorption.\"]",
+      "mode_a_details": "Detected parameter removed breaking change: [\"Removed parameter(s) ['timeout'] from 'connect' without variadic absorption.\"]",
       "detected_breaking_mode_b": null,
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.32
+      "duration_ms": 0.64
     },
     {
       "scenario_id": "SCENARIO-04",
@@ -60,7 +60,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.31
+      "duration_ms": 0.4
     },
     {
       "scenario_id": "SCENARIO-05",
@@ -74,7 +74,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.41
+      "duration_ms": 0.36
     },
     {
       "scenario_id": "SCENARIO-06",
@@ -102,7 +102,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.22
+      "duration_ms": 0.3
     },
     {
       "scenario_id": "SCENARIO-08",
@@ -116,7 +116,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.35
+      "duration_ms": 0.36
     },
     {
       "scenario_id": "SCENARIO-09",
@@ -130,7 +130,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 0.64
+      "duration_ms": 0.35
     },
     {
       "scenario_id": "SCENARIO-10",
@@ -144,7 +144,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 0,
-      "duration_ms": 0.49
+      "duration_ms": 0.38
     },
     {
       "scenario_id": "SCENARIO-11",
@@ -158,7 +158,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 2,
-      "duration_ms": 890.14
+      "duration_ms": 994.61
     },
     {
       "scenario_id": "SCENARIO-12",
@@ -172,7 +172,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 1,
-      "duration_ms": 1078.34
+      "duration_ms": 1594.55
     },
     {
       "scenario_id": "SCENARIO-13",
@@ -186,7 +186,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 2,
-      "duration_ms": 1764.56
+      "duration_ms": 1898.32
     },
     {
       "scenario_id": "SCENARIO-14",
@@ -200,7 +200,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 3,
-      "duration_ms": 1375.88
+      "duration_ms": 1905.05
     },
     {
       "scenario_id": "SCENARIO-15",
@@ -214,7 +214,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 2,
-      "duration_ms": 0.47
+      "duration_ms": 0.74
     },
     {
       "scenario_id": "SCENARIO-16",
@@ -226,9 +226,9 @@
       "mode_a_details": "Mode A: 1 breaking, 1 doc drift.",
       "detected_breaking_mode_b": true,
       "pass_mode_b": true,
-      "mode_b_details": "Mode B (ollama:qwen2.5-coder:7b): 1 breaking, 1 doc drift.",
+      "mode_b_details": "Mode B (fallback_deterministic): 1 breaking, 1 doc drift.",
       "evidence_count": 3,
-      "duration_ms": 41737.18
+      "duration_ms": 3401.45
     },
     {
       "scenario_id": "SCENARIO-17",
@@ -242,7 +242,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 4,
-      "duration_ms": 1575.87
+      "duration_ms": 1812.6
     },
     {
       "scenario_id": "SCENARIO-18",
@@ -256,7 +256,7 @@
       "pass_mode_b": null,
       "mode_b_details": null,
       "evidence_count": 3,
-      "duration_ms": 1372.39
+      "duration_ms": 1708.29
     },
     {
       "scenario_id": "SCENARIO-19",
@@ -268,9 +268,9 @@
       "mode_a_details": "Mode A: 1 breaking finding(s) on `factorial`.",
       "detected_breaking_mode_b": true,
       "pass_mode_b": true,
-      "mode_b_details": "Mode B (ollama:gemma:latest): 1 breaking finding(s), warnings=0.",
+      "mode_b_details": "Mode B (fallback_deterministic): 1 breaking finding(s), warnings=1.",
       "evidence_count": 2,
-      "duration_ms": 83176.23
+      "duration_ms": 2852.28
     }
   ]
 }

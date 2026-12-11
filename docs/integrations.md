@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0              # Athena needs history for base..head
           persist-credentials: false
-      - uses: aaryanrwt/athena@v1.4.0
+      - uses: aaryanrwt/athena@v1.4.1
 ```
 
 Inputs: `base`, `target`, `install-source` (`git` default, or `local` to install
@@ -63,7 +63,7 @@ user, and uses `athena` as the entrypoint.
 ```yaml
 repos:
   - repo: https://github.com/aaryanrwt/athena
-    rev: v1.4.0   # use the latest release tag
+    rev: v1.4.1   # use the latest release tag
     hooks:
       - id: athena-check
 ```
@@ -74,9 +74,9 @@ The hook runs `athena check --staged`.
 
 Athena pairs **standalone deterministic analysis & mechanical fixes** (`athena fix` + `athena verify-fix`, zero LLM—built for breaking-change detection, caller tracing, impacted test selection, fail-closed verification, and zero-false-edit mechanical codemods such as 1-to-1 renames, kwarg renames, 2-arg swaps, `None` guards, and docstrings) with **`Athena + AI` repair** (`athena repair` / MCP `prepare_ai_repair_tasks` -> `verify_fix` or `run_ai_repair`, built for semantic, type, and multi-file contract migrations) across all **14 languages**:
 
-- **Zero-key MCP `handoff` (`prepare_ai_repair_tasks` / `--provider handoff`):** Clone this repository and register Athena via `athena init-mcp` / `athena mcp` to emit compact per-caller repair slices (`context_radius=15`, `file_imports`, mechanical `TODO_VALUE` draft hints, impacted tests, and recommended verification commands) for Claude Code, Codex, Cursor, Hermes, Pi, or VS Code, then re-check via `verify_fix`.
-- **Direct CLI & Local / HTTP Backends (`athena repair` / `run_ai_repair`):** Supports `claude-code`, `codex`, `hermes`, `pi`, `cursor`, local `ollama` (any locally installed model compatible with your hardware), `openai-compat`, `anthropic`, and `auto` provider discovery.
-- **Guardrails & Bit-Exact Raw-Byte Rollback:** AI edits are jailed to `allowed_files`, snapped within `+-3` lines with `L<n>:` prefix stripping, checked against Python `ast.parse` (`SyntaxError` rejection) and test-cheat (`assert False`) rules, and executed under `Popen` process-tree timeout cleanup. Any non-passing repair restores modified files from raw byte snapshots (`capture_file_snapshots` / `restore_file_snapshots`) so CRLF, UTF-8 BOM bytes, and unrelated dirty or untracked files stay untouched.
+- **Zero-key MCP `handoff` (`prepare_ai_repair_tasks` / `--provider handoff`):** Clone this repository and register Athena via `athena init-mcp` / `athena mcp` to emit compact per-caller repair slices (`context_radius=15`, `file_imports`, read-only candidate context, mechanical `TODO_VALUE` draft hints, impacted tests, and recommended verification commands) for any MCP client, then re-check via `verify_fix`.
+- **Verified Local & HTTP Backends (`athena repair` / `run_ai_repair`):** Live-verified with local `ollama` (any locally installed model compatible with your hardware), `openai-compat` (any OpenAI-compatible HTTP endpoint via `--model` or `ATHENA_AI_MODEL`), `handoff`, and `auto` provider discovery. Experimental external CLI adapters (`claude-code`, `codex`, `hermes`, `pi`, `cursor`) and direct `anthropic` HTTP are mock/preflight-tested only and need live community verification (see [`CONTRIBUTING.md`](../CONTRIBUTING.md)).
+- **Guardrails & Bit-Exact Raw-Byte Rollback:** AI edits are jailed to `allowed_files`, snapped within `+-3` lines with `L<n>:` prefix stripping, checked against Python `ast.parse` (`SyntaxError` rejection) and AST-level test-assertion preservation rules (allowing test call-site argument updates while rejecting assertion/raises deletion, skip injection, or trivial `assert True/False` cheats), and executed under `Popen` process-tree timeout cleanup. Any non-passing repair restores modified files from raw byte snapshots (`capture_file_snapshots` / `restore_file_snapshots`) so CRLF, UTF-8 BOM bytes, and unrelated dirty or untracked files stay untouched.
 
 ### 14-Language Verification Matrix & Fail-Closed Policy
 
@@ -96,7 +96,7 @@ Athena pairs **standalone deterministic analysis & mechanical fixes** (`athena f
 | Ruby | `ruby -c` | `rspec` / `rails test` |
 | Scala | `scalac` / `sbt Test/compile` | `sbt test` |
 
-`verify-fix` fails closed: `verification_status` is set to `verified_pass` (`verified_ok=True`) **only** when applicable compilers/tests execute and pass with zero remaining broken callers (`verified_fail`, `unverified_missing_toolchain`, or `unverified_no_checks` otherwise).
+`verify-fix` fails closed: `verification_status` is set to `verified_pass` (`verified_ok=True`) **only** when applicable compilers/tests execute and pass with zero remaining broken callers (`verified_fail`, `unverified_missing_toolchain`, `unverified_no_checks`, or `unverified_checks_disabled` otherwise).
 
 ### Loopback Proxy Troubleshooting (`claude-code`)
 
@@ -106,12 +106,12 @@ If `ANTHROPIC_BASE_URL` points to an unreachable local proxy (for example `http:
 
 ### GitHub Release & Version Tagging
 
-1. Tag a release commit (for example `git tag v1.4.0 && git push origin v1.4.0`).
+1. Tag a release commit (for example `git tag v1.4.1 && git push origin v1.4.1`).
 2. Create a GitHub Release with release notes generated via `athena release-notes`.
 
 ### GitHub Marketplace listing
 
 1. Make sure `action.yml` is at the repository root and the repository is public.
-2. Tag a release (for example `v1.4.0`) and move a major tag (`v1`) to it.
+2. Tag a release (for example `v1.4.1`) and move a major tag (`v1`) to it.
 3. On the release page choose *Publish this Action to the GitHub Marketplace*,
    pick a category, and accept the Marketplace developer agreement.
