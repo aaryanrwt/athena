@@ -166,20 +166,9 @@ All results are measured on real open-source commit history. No results are filt
 
 **AI-assisted repair (reference models used in testing, not required defaults)**
 
-*50 unfiltered Python commits across 11 repositories:*
-
-| Reference model tested | Pass@1 | Pass@3 | Rollback integrity | False greens |
-| :--- | :---: | :---: | :---: | :---: |
-| `nemotron-3-ultra-550b` (hosted) | 6.0% | 8.0% | 46 of 46 | 0 |
-| `qwen3:8b` (local, Ollama) | 4.0% | 8.0% | 46 of 46 | 0 |
-
-*12 curated commits across 5 languages:*
-
-| Reference model tested | Pass@1 | Pass@3 |
-| :--- | :---: | :---: |
-| `nemotron-3-ultra-550b` (hosted) | 50.0% | 50.0% |
-| `laguna-xs-2.1` (hosted) | 16.7% | 33.3% |
-| `qwen2.5-coder:7b` (local, Ollama) | 16.7% | 16.7% |
+<p align="center">
+  <img src="assets/benchmarks-ai.svg" alt="Athena AI-Assisted Repair Benchmarks across 50 Unfiltered Python Commits and 12 Curated Multi-Language Commits" width="100%" />
+</p>
 
 On `openai/openai-agents-python@0d4a52b56`, raising the per-task caller cap (`8 -> 12`) with pre-truncation error location preservation eliminated all 13 of 13 broken AST callers across 4 files (`nvidia/nemotron-3.5-bolt-e4b`), while fail-closed verification caught the remaining behavioral test mismatch and restored all bytes bit-for-bit.
 
