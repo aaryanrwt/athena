@@ -9,6 +9,19 @@
 </p>
 
 <p align="center">
+  <strong>English</strong> |
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> |
+  <a href="docs/i18n/README.hi.md">हिन्दी</a> |
+  <a href="docs/i18n/README.es.md">Español</a> |
+  <a href="docs/i18n/README.fr.md">Français</a> |
+  <a href="docs/i18n/README.ar.md">العربية</a> |
+  <a href="docs/i18n/README.pt.md">Português</a> |
+  <a href="docs/i18n/README.ru.md">Русский</a> |
+  <a href="docs/i18n/README.ja.md">日本語</a> |
+  <a href="docs/i18n/README.de.md">Deutsch</a>
+</p>
+
+<p align="center">
   <a href="#how-it-works"><img alt="Athena: Local-First, Python and Rust, MCP Server with 18 Tools, AST and Graph across 14 Languages, Verified Fixes with 0 False Greens" src="assets/athena-pills-v2.svg" width="100%" /></a>
 </p>
 
