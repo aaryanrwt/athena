@@ -797,6 +797,7 @@ def build_ai_repair_tasks(
     context_radius: int = 15,
     include_low_confidence: bool = False,
     affected_tests: list[str] | None = None,
+    skip_mechanically_handled: bool = True,
 ) -> list[AIRepairTask]:
     """Build bounded, secret-redacted semantic repair tasks for unfixed breaking changes."""
     draft_by_finding: dict[str, list[str]] = {}
@@ -808,7 +809,7 @@ def build_ai_repair_tasks(
         f
         for f in structural.deterministic_breaking_findings
         if (include_low_confidence or f.confidence != "low")
-        and not _finding_fully_handled_deterministically(f, mechanical_plan.patches)
+        and (not skip_mechanically_handled or not _finding_fully_handled_deterministically(f, mechanical_plan.patches))
     ]
     # Prioritize findings with concrete in-repo broken callers or public external breaks
     candidates.sort(

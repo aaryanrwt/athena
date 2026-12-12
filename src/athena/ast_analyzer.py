@@ -2203,6 +2203,13 @@ def _scan_callers_and_tests_and_docs(
     eligible_doc_files = [
         f for f in all_files if f.endswith((".md", ".rst")) and not _is_lockfile_or_generated(f)
     ]
+    eligible_template_files = [
+        f
+        for f in all_files
+        if f.endswith((".yml", ".yaml", ".j2", ".jinja", ".jinja2"))
+        and not _is_lockfile_or_generated(f)
+        and not f.startswith(".github/")
+    ]
 
     # Pre-compile combined regexes once outside the file loop to avoid O(files * symbols * lines) blowup (BUG-033)
     mod_short_to_qnames: dict[str, list[str]] = {}
@@ -2470,6 +2477,54 @@ def _scan_callers_and_tests_and_docs(
                                                 mismatch_details=mismatch_msg,
                                             )
                                         )
+                        elif isinstance(node, ast.ImportFrom):
+                            imp_lineno = getattr(node, "lineno", 1)
+                            imp_mod = node.module or ""
+                            imp_mod_parts = [p for p in imp_mod.split(".") if p]
+                            imp_mod_path = "/".join(imp_mod_parts)
+                            for alias in node.names:
+                                if alias.name not in breaking_keys_by_short:
+                                    continue
+                                for comp_key in breaking_keys_by_short[alias.name]:
+                                    _, qname = comp_key
+                                    sc_obj = breaking_by_key[comp_key]
+                                    if sc_obj.change_kind != "removed" or rel_path == sc_obj.file_path:
+                                        continue
+                                    if get_language_family(sc_obj.file_path) not in ("", "python"):
+                                        continue
+                                    def_no_ext = sc_obj.file_path[:-3] if sc_obj.file_path.endswith(".py") else sc_obj.file_path
+                                    def_stem = Path(sc_obj.file_path).stem
+                                    same_dir_rel = (
+                                        node.level > 0
+                                        and not imp_mod_parts
+                                        and Path(rel_path).parent == Path(sc_obj.file_path).parent
+                                    )
+                                    mod_matches = (
+                                        (bool(imp_mod_path) and (def_no_ext == imp_mod_path or def_no_ext.endswith(f"/{imp_mod_path}")))
+                                        or (len(imp_mod_parts) == 1 and imp_mod_parts[0] == def_stem)
+                                        or (def_stem == "__init__" and bool(imp_mod_path) and Path(sc_obj.file_path).parent.as_posix().endswith(imp_mod_path))
+                                        or same_dir_rel
+                                    )
+                                    if not mod_matches:
+                                        continue
+                                    imp_snippet = lines[imp_lineno - 1].strip() if 1 <= imp_lineno <= len(lines) else f"from {imp_mod} import {alias.name}"
+                                    caller_totals[comp_key] = caller_totals.get(comp_key, 0) + 1
+                                    if len(caller_impacts.get(comp_key, [])) < 25:
+                                        caller_impacts.setdefault(comp_key, []).append(
+                                            CallerImpactItem(
+                                                caller_file=rel_path,
+                                                caller_symbol=alias.name,
+                                                enclosing_symbol=line_map.get(imp_lineno),
+                                                line_number=imp_lineno,
+                                                call_snippet=imp_snippet[:160],
+                                                resolution_confidence="exact_ast",
+                                                arity_mismatch_detected=True,
+                                                mismatch_details=(
+                                                    f"Removed symbol `{alias.name}` is still imported from `{imp_mod or '.'}` "
+                                                    "(will fail with ImportError at import time)."
+                                                ),
+                                            )
+                                        )
             except (SyntaxError, RecursionError, MemoryError):
                 files_skipped_or_err += 1
 
@@ -2611,6 +2666,72 @@ def _scan_callers_and_tests_and_docs(
                                 )
                             )
                             break
+
+    # Scan non-Python template/config files (.yml, .yaml, .j2, .jinja, .jinja2) for calls or
+    # Jinja filter invocations referencing active breaking symbols (e.g. `last_turns(1)` or `| last_turns`).
+    non_generic_breaking = [
+        k for k in breaking_keys_by_short if len(k) >= 4 and k not in _GENERIC_CALLER_NAMES
+    ]
+    if eligible_template_files and non_generic_breaking:
+        tpl_candidates = eligible_template_files
+        if len(tpl_candidates) > 100:
+            tpl_matches = git_grep_matching_files(
+                repo_path,
+                target_sha,
+                sorted(non_generic_breaking),
+            )
+            if tpl_matches is not None:
+                tpl_candidates = [f for f in tpl_candidates if f in tpl_matches]
+        tpl_candidates = tpl_candidates[:500]
+        tpl_blobs: dict[str, str] = {}
+        if target_sha != "WORKING_TREE":
+            missing_tpl = [p for p in tpl_candidates if p not in extraction.target_blobs and p not in batch_target_blobs]
+            if missing_tpl:
+                tpl_blobs = read_blobs_at_revision(repo_path, target_sha, missing_tpl, max_bytes=128 * 1024)
+        keys_alt = "|".join(re.escape(k) for k in sorted(non_generic_breaking, key=len, reverse=True))
+        tpl_ref_re = re.compile(rf"(?:\b({keys_alt})\s*\(|\|\s*({keys_alt})\b)")
+        tpl_hits = 0
+        for tpl_path in tpl_candidates:
+            if tpl_hits >= 25:
+                break
+            tpl_txt = extraction.target_blobs.get(tpl_path)
+            if tpl_txt is None:
+                if target_sha == "WORKING_TREE":
+                    cand_tpl = repo_path / tpl_path
+                    if cand_tpl.exists() and cand_tpl.is_file() and is_safe_repo_file(repo_path, cand_tpl):
+                        try:
+                            if cand_tpl.stat().st_size <= 128 * 1024:
+                                tpl_txt = decode_bytes_safely(cand_tpl.read_bytes())
+                        except OSError:
+                            tpl_txt = None
+                else:
+                    tpl_txt = tpl_blobs.get(tpl_path) or batch_target_blobs.get(tpl_path)
+            if not tpl_txt or not tpl_ref_re.search(tpl_txt):
+                continue
+            for idx, line in enumerate(tpl_txt.splitlines(), start=1):
+                m_tpl = tpl_ref_re.search(line)
+                if not m_tpl:
+                    continue
+                matched_sym = m_tpl.group(1) or m_tpl.group(2)
+                if not matched_sym:
+                    continue
+                unresolved_dynamic_calls.append(
+                    UnresolvedDynamicCallItem(
+                        file_path=tpl_path,
+                        line_number=idx,
+                        enclosing_symbol=None,
+                        pattern_kind="template_or_config_reference",
+                        snippet=line.strip()[:160],
+                        referenced_symbol_hint=matched_sym,
+                        risk_explanation=(
+                            f"Non-Python template/config reference to `{matched_sym}` at `{tpl_path}:{idx}` "
+                            "is not statically verified by Python AST analysis and may fail at render/runtime."
+                        ),
+                    )
+                )
+                tpl_hits += 1
+                if tpl_hits >= 25:
+                    break
 
     total_code_eligible += verified_clean_code + files_omitted_count
     files_parsed_ok += verified_clean_code

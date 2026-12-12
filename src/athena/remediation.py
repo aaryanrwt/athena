@@ -943,6 +943,41 @@ def _py_callee_name_byte_span(
     return None
 
 
+def _py_rename_signature_compatible(
+    old_sym: _PySymbolInfo | None,
+    new_sym: _PySymbolInfo | None,
+) -> bool:
+    """Return True only when a Python symbol rename preserves exact parameter names, kinds, order, and defaults."""
+    if old_sym is None or new_sym is None:
+        return False
+    if old_sym.symbol_kind != new_sym.symbol_kind:
+        return False
+    old_sig = [(p.name, p.kind, p.has_default) for p in old_sym.params]
+    new_sig = [(p.name, p.kind, p.has_default) for p in new_sym.params]
+    return old_sig == new_sig
+
+
+def _ml_rename_signature_compatible(
+    old_sym: ParsedMultiLangSymbol | None,
+    new_sym: ParsedMultiLangSymbol | None,
+    family: str,
+) -> bool:
+    """Return True only when a multi-language symbol rename preserves arity and parameter names/order."""
+    if old_sym is None or new_sym is None:
+        return False
+    if old_sym.symbol_kind != new_sym.symbol_kind:
+        return False
+    if len(old_sym.params) != len(new_sym.params):
+        return False
+    if old_sym.required_param_count != new_sym.required_param_count:
+        return False
+    old_names = extract_ml_param_names(old_sym.params, family)
+    new_names = extract_ml_param_names(new_sym.params, family)
+    if old_names and new_names and old_names != new_names:
+        return False
+    return True
+
+
 def _build_py_caller_fixes_for_file(
     next_fix_id_fn,
     finding: PotentialBreakingChangeFinding,
@@ -952,6 +987,8 @@ def _build_py_caller_fixes_for_file(
     new_sym: _PySymbolInfo | None,
     renamed_to_short: str | None,
     caller_lines: list[str],
+    *,
+    rename_is_safe: bool = True,
 ) -> list[FixPatch]:
     """Generate deterministic Python caller FixPatches across single- and multi-line calls."""
     if not finding.affected_symbol:
@@ -1012,6 +1049,15 @@ def _build_py_caller_fixes_for_file(
 
         edits = _byte_replacements_to_fix_edits(caller_file, caller_source, safe_reps)
         if edits:
+            rename_app: Literal["safe", "review_required"] = "safe" if rename_is_safe else "review_required"
+            rename_summary = (
+                f"Rename calls `{short_name}` -> `{renamed_to_short}` in `{caller_file}`."
+                if rename_is_safe
+                else (
+                    f"Rename calls `{short_name}` -> `{renamed_to_short}` in `{caller_file}` "
+                    "(signature or parameter order changed; review arguments before applying)."
+                )
+            )
             return [
                 FixPatch(
                     fix_id=next_fix_id_fn(),
@@ -1019,8 +1065,8 @@ def _build_py_caller_fixes_for_file(
                     symbol_name=finding.affected_symbol,
                     file_path=caller_file,
                     category="caller_update",
-                    applicability="safe",
-                    summary=f"Rename calls `{short_name}` -> `{renamed_to_short}` in `{caller_file}`.",
+                    applicability=rename_app,
+                    summary=rename_summary,
                     edits=edits,
                     unified_diff=_render_unified_diff(caller_file, caller_lines, edits),
                 )
@@ -1239,6 +1285,7 @@ def _build_multilang_caller_fixes(
     caller_lines: list[str],
     *,
     renamed_new_sym: ParsedMultiLangSymbol | None = None,
+    rename_is_safe: bool = True,
 ) -> list[FixPatch]:
     """Generate deterministic multi-language caller patches using Tree-sitter or fallback call spans."""
     if not finding.affected_symbol:
@@ -1292,14 +1339,19 @@ def _build_multilang_caller_fixes(
                 ):
                     continue
                 if owner is None:
-                    if sp.receiver is None:
+                    if sp.receiver is None and rename_is_safe:
                         safe_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
                         safe_notes.append(f"`{old_short}` -> `{renamed_to_short}` at L{ln}")
+                    elif sp.receiver is None:
+                        rev_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
+                        rev_notes.append(
+                            f"signature-changed rename `{old_short}` -> `{renamed_to_short}` at L{ln}"
+                        )
                     elif sp.receiver in (def_stem, pkg_stem):
                         rev_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
                         rev_notes.append(f"module-qualified `{old_short}` -> `{renamed_to_short}` at L{ln}")
                 else:
-                    if sp.receiver == owner:
+                    if sp.receiver == owner and rename_is_safe:
                         safe_reps.append((sp.callee_start_byte, sp.callee_end_byte, renamed_to_short))
                         safe_notes.append(f"`{old_short}` -> `{renamed_to_short}` at L{ln}")
                     elif sp.receiver is not None:
@@ -1799,15 +1851,24 @@ def generate_fix_plan(
         new_py_sym = new_py_cache.get(finding.file_path, {}).get(sym_name) if is_py else None
         old_ml_sym = None if is_py else old_ml_cache.get(finding.file_path, {}).get(sym_name)
         new_ml_sym = None if is_py else new_ml_cache.get(finding.file_path, {}).get(sym_name)
+        ml_family = finding.language_family or get_language_family(finding.file_path)
         renamed_new_py = new_py_cache.get(finding.file_path, {}).get(renamed_qname) if (is_py and renamed_qname) else None
         renamed_new_ml = new_ml_cache.get(finding.file_path, {}).get(renamed_qname) if (not is_py and renamed_qname) else None
+        py_rename_sig_safe = _py_rename_signature_compatible(old_py_sym, renamed_new_py) if is_py else False
+        ml_rename_sig_safe = (
+            _ml_rename_signature_compatible(old_ml_sym, renamed_new_ml, ml_family) if not is_py else False
+        )
         renamed_target_verified = (
-            bool(renamed_new_py is not None and renamed_new_py.symbol_kind in ("function", "async_function"))
+            bool(
+                renamed_new_py is not None
+                and renamed_new_py.symbol_kind in ("function", "async_function")
+                and py_rename_sig_safe
+            )
             if is_py
             else bool(
                 renamed_new_ml is not None
                 and renamed_new_ml.symbol_kind in ("function", "async_function")
-                and (old_ml_sym is None or len(old_ml_sym.params) == len(renamed_new_ml.params))
+                and ml_rename_sig_safe
             )
         )
 
@@ -1830,7 +1891,6 @@ def generate_fix_plan(
                 fix_idx -= 1
 
         # Group affected callers by caller file so multi-call updates merge cleanly without line overlaps
-        ml_family = finding.language_family or get_language_family(finding.file_path)
         include_non_arity_callers = (
             bool(renamed_short)
             or (is_py and _py_is_two_arg_swap(old_py_sym, new_py_sym))
@@ -1855,6 +1915,7 @@ def generate_fix_plan(
                     new_py_sym,
                     renamed_short if renamed_new_py is not None else None,
                     c_lines,
+                    rename_is_safe=py_rename_sig_safe,
                 )
             else:
                 c_patches = _build_multilang_caller_fixes(
@@ -1867,6 +1928,7 @@ def generate_fix_plan(
                     renamed_short,
                     c_lines,
                     renamed_new_sym=renamed_new_ml,
+                    rename_is_safe=ml_rename_sig_safe,
                 )
             if c_patches:
                 patches.extend(c_patches)

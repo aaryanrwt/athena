@@ -1284,10 +1284,33 @@ def verify_fix_state(
             verified_ok = False
             v_status = "unverified_no_checks"
             v_confidence = "none"
+        elif not run_tests and not strong_tc_passed and len(active_findings) > 0:
+            unverified_reasons.append(
+                "Tests were disabled (--no-tests) and only syntax checks ran (no static typechecker) for an active breaking change."
+            )
+            verified_ok = False
+            v_status = "unverified_checks_disabled"
+            v_confidence = "none"
         else:
             verified_ok = True
             v_status = "verified_pass"
             v_confidence = "high" if (tests_passed and tc_passed) else ("medium" if (tests_passed or strong_tc_passed) else "low")
+            # Downgrade confidence if non-Python template/config references exist for changed breaking symbols
+            template_refs = [
+                u
+                for u in structural.unresolved_dynamic_calls
+                if u.pattern_kind == "template_or_config_reference"
+            ]
+            if template_refs:
+                if v_confidence == "high":
+                    v_confidence = "medium"
+                elif v_confidence == "medium":
+                    v_confidence = "low"
+                sample_refs = ", ".join(f"{u.file_path}:{u.line_number}" for u in template_refs[:3])
+                unverified_reasons.append(
+                    f"{len(template_refs)} non-Python template/config reference(s) ({sample_refs}) "
+                    "reference changed symbol(s) and are not verified by Python AST/unit tests."
+                )
 
     feedback_parts: list[str] = []
     if caller_feedback_lines:
@@ -1496,6 +1519,7 @@ def run_closed_loop_repair(
         )
 
         # Handle handoff mode or cleanly solved-by-codemod repos without AI loop
+        fallback_feedback = ""
         if resolved_prov.provider == "handoff" or not ai_tasks:
             final_verify = verify_fix_state(
                 repo_root,
@@ -1510,35 +1534,68 @@ def run_closed_loop_repair(
             if apply and rollback_on_fail and not final_verify.verified_ok and snapshots:
                 restored_cnt = restore_file_snapshots(repo_root, snapshots, modified_paths=touched_files)
                 rolled_back = bool(restored_cnt > 0 or touched_files)
-            summary = (
-                f"Mechanical codemods planned={mech_plan.total_patches} (safe={mech_plan.safe_patches_count}, "
-                f"applied={mech_plan.applied_count}); AI repair tasks={len(ai_tasks)} (provider={resolved_prov.provider}); "
-                f"verified_ok={final_verify.verified_ok}."
-            )
-            return redact_model(
-                ClosedLoopRepairReport(
-                    status="ok",
-                    repo_path=str(repo_root),
-                    base_ref=initial_extraction.base_ref,
-                    target_ref=initial_extraction.target_ref,
-                    provider_requested=clean_provider,
-                    provider_used=resolved_prov.provider,
-                    model_used=chosen_model,
-                    dry_run=not apply,
-                    mechanical_fix_plan=mech_plan,
-                    ai_repair_tasks=ai_tasks,
-                    ai_patches=[],
-                    iterations=[],
-                    final_verification=final_verify,
-                    verified_ok=final_verify.verified_ok,
-                    rolled_back=rolled_back,
-                    summary=summary,
+                touched_files.clear()
+
+            # If mechanical codemods were applied and failed verification, hand findings to AI
+            # instead of returning 0 AI tasks.
+            if apply and mech_plan.applied_count > 0 and not final_verify.verified_ok and not ai_tasks:
+                ai_tasks = build_ai_repair_tasks(
+                    repo_root,
+                    initial_extraction,
+                    initial_structural,
+                    mech_plan,
+                    max_tasks=max_tasks,
+                    include_low_confidence=include_low_confidence,
+                    affected_tests=affected_tests_list,
+                    skip_mechanically_handled=False,
                 )
-            )
+                if ai_tasks and final_verify.feedback_for_ai:
+                    ai_tasks = augment_repair_tasks_with_error_slices(
+                        repo_root,
+                        initial_extraction,
+                        ai_tasks,
+                        final_verify.feedback_for_ai,
+                    )
+                if ai_tasks:
+                    extra_task_files = [af for t in ai_tasks for af in t.allowed_files if af not in snapshots]
+                    if extra_task_files:
+                        snapshots.update(capture_file_snapshots(repo_root, extra_task_files))
+                    fallback_feedback = (
+                        "Mechanical codemods failed verification and were rolled back. "
+                        "Inspect the failure output and apply a semantic repair:\n"
+                        + (final_verify.feedback_for_ai or final_verify.summary)
+                    )
+
+            if resolved_prov.provider == "handoff" or not ai_tasks:
+                summary = (
+                    f"Mechanical codemods planned={mech_plan.total_patches} (safe={mech_plan.safe_patches_count}, "
+                    f"applied={mech_plan.applied_count}); AI repair tasks={len(ai_tasks)} (provider={resolved_prov.provider}); "
+                    f"verified_ok={final_verify.verified_ok}."
+                )
+                return redact_model(
+                    ClosedLoopRepairReport(
+                        status="ok",
+                        repo_path=str(repo_root),
+                        base_ref=initial_extraction.base_ref,
+                        target_ref=initial_extraction.target_ref,
+                        provider_requested=clean_provider,
+                        provider_used=resolved_prov.provider,
+                        model_used=chosen_model,
+                        dry_run=not apply,
+                        mechanical_fix_plan=mech_plan,
+                        ai_repair_tasks=ai_tasks,
+                        ai_patches=[],
+                        iterations=[],
+                        final_verification=final_verify,
+                        verified_ok=final_verify.verified_ok,
+                        rolled_back=rolled_back,
+                        summary=summary,
+                    )
+                )
 
         # Closed-loop AI repair iterations
-        feedback = ""
-        if apply and (run_typecheck or run_tests):
+        feedback = fallback_feedback
+        if apply and (run_typecheck or run_tests) and not feedback:
             pre_verify = verify_fix_state(
                 repo_root,
                 base_ref=verify_base_sha,

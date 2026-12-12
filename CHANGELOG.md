@@ -33,6 +33,11 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - Added `_resolve_repo_python()` in `verify_fix.py` to prefer `ATHENA_TARGET_PYTHON` or a project-local `.venv`/`venv` interpreter over Athena's own `sys.executable`, and tail-weighted failed command excerpts (`head_ratio=0.30`) so pytest failure summaries stay visible on large tracebacks.
   - Filtered ubiquitous-identifier-only noise (`>35%` test document frequency) out of `predict_affected_tests`.
   - Enabled keyless loopback `openai-compat` endpoints (`127.0.0.1`, `localhost`, `::1`) without requiring a dummy API key.
+- **Rename Signature Safety, Mechanical-to-AI Fallback, `--no-tests` Fail-Closed & Template/Import Coverage (`src/athena/remediation.py`, `src/athena/verify_fix.py`, `src/athena/ai_providers.py`, `src/athena/ast_analyzer.py`, `src/athena/models.py`)**:
+  - Downgraded 1-to-1 symbol rename patches (`caller_update` and `compat_shim`) from `safe` to `review_required` whenever parameter names, order, kinds, or defaults differ (preventing silent argument-swap corruption such as `calculate_discount(price, percent)` -> `apply_discount(rate, price)`).
+  - Updated `run_closed_loop_repair()` so that when mechanical codemods are applied and fail verification, Athena rolls back the mechanical edits and rebuilds `ai_repair_tasks` with `skip_mechanically_handled=False` (augmented with failure feedback) to hand to `handoff` or the AI repair loop instead of returning 0 tasks.
+  - Closed the `--no-tests` syntax-only false green: when tests are disabled (`--no-tests`) and only syntax checks (`py_compile`, `node --check`, `php -l`, `ruby -c`) ran for an active breaking change, `verify_fix_state()` now fails closed as `unverified_checks_disabled` (`verified_ok=False`, `confidence="none"`).
+  - Added Python `from ... import <removed_symbol>` detection in `_scan_callers_and_tests_and_docs()` so broken imports and filter registrations (e.g., `taskmanager.py`) are reported as broken callers, plus `.yml`/`.yaml`/`.j2`/`.jinja`/`.jinja2` template/config reference scanning (`pattern_kind="template_or_config_reference"`) that automatically downgrades `verified_pass` confidence with an explicit warning when non-Python references exist for changed symbols.
 
 ## 1.4.0
 

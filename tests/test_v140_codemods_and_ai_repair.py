@@ -2225,3 +2225,224 @@ def test_test_selector_filters_ubiquitous_ident_noise(tmp_path: Path) -> None:
     selected_paths = [x["test_file"] for x in res["selected_tests"]]
     assert "tests/test_billing.py" in selected_paths
     assert len(selected_paths) < 5, f"Expected ubiquitous-ident noise filtered out, got {len(selected_paths)} tests"
+
+
+def test_rename_with_reordered_or_renamed_params_downgraded_to_review_required(tmp_path: Path) -> None:
+    """Renaming calculate_discount(price, percent) -> apply_discount(rate, price) must NOT be marked safe."""
+    repo = tmp_path / "unsafe_rename"
+    _init_repo(repo)
+    (repo / "pricing.py").write_text(
+        "def calculate_discount(price: float, percent: float) -> float:\n"
+        "    return price * (1.0 - percent / 100.0)\n",
+        encoding="utf-8",
+    )
+    (repo / "cart.py").write_text(
+        "from pricing import calculate_discount\n\n"
+        "def cart_total(subtotal: float) -> float:\n"
+        "    return calculate_discount(subtotal, 15)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "pricing.py").write_text(
+        "def apply_discount(rate: float, price: float) -> float:\n"
+        "    return price * (1.0 - rate)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 rename and flip args")
+
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=True)
+    assert plan.status == "ok"
+    assert plan.safe_patches_count == 0
+    assert plan.applied_count == 0
+    assert any(p.applicability == "review_required" for p in plan.patches)
+    # Caller file must remain untouched because patch was downgraded to review_required
+    assert "calculate_discount(subtotal, 15)" in (repo / "cart.py").read_text(encoding="utf-8")
+
+
+def test_failed_mechanical_repair_hands_tasks_to_ai_handoff_instead_of_zero_tasks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When a safe mechanical patch applies cleanly but tests still fail, handoff must get concrete AI tasks."""
+    monkeypatch.setenv("ATHENA_GAIN_LOG", str(tmp_path / "gain.jsonl"))
+    repo = tmp_path / "failed_mech_handoff"
+    _init_repo(repo)
+    (repo / "pricing.py").write_text(
+        "def compute_fee(amount: float) -> float:\n"
+        "    return amount * 0.10\n",
+        encoding="utf-8",
+    )
+    (repo / "billing.py").write_text(
+        "from pricing import compute_fee\n\n"
+        "def total(amount: float) -> float:\n"
+        "    return amount + compute_fee(amount)\n",
+        encoding="utf-8",
+    )
+    (repo / "test_billing.py").write_text(
+        "from billing import total\n\n"
+        "def test_total():\n"
+        "    assert round(total(100.0), 2) == 110.0\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    # Identical signature rename, but semantic unit changed (now returns cents instead of dollars -> test fails!)
+    (repo / "pricing.py").write_text(
+        "def calc_fee(amount: float) -> float:\n"
+        "    return amount * 10.0\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 rename with semantic change")
+
+    report = run_closed_loop_repair(
+        repo,
+        base_ref="v1",
+        target_ref="HEAD",
+        provider="handoff",
+        apply=True,
+        rollback_on_fail=True,
+    )
+    assert report.status == "ok"
+    assert report.mechanical_fix_plan.applied_count >= 1
+    assert report.verified_ok is False
+    assert report.rolled_back is True
+    assert len(report.ai_repair_tasks) >= 1, "Expected failed mechanical repair to hand tasks to AI instead of 0 tasks"
+    # Verify rollback restored billing.py cleanly
+    assert "compute_fee(amount)" in (repo / "billing.py").read_text(encoding="utf-8")
+
+
+def test_verify_fix_no_tests_with_only_syntax_check_fails_closed_on_breaking_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--no-tests with only py_compile on an active breaking change must fail closed as unverified_checks_disabled."""
+    repo = tmp_path / "no_tests_syntax_only"
+    _init_repo(repo)
+    (repo / "api.py").write_text("def greet(name: str) -> str:\n    return f'hi {name}'\n", encoding="utf-8")
+    (repo / "caller.py").write_text("from api import greet\n\ndef run() -> str:\n    return greet('a')\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    # Signature changed and caller updated, so 0 broken callers, but active breaking finding remains
+    (repo / "api.py").write_text("def greet(name: str, excited: bool) -> str:\n    return f'hi {name}'\n", encoding="utf-8")
+    (repo / "caller.py").write_text("from api import greet\n\ndef run() -> str:\n    return greet('a', True)\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    # Force only syntax check (py_compile) to run by simulating no mypy/pyright available
+    from athena import verify_fix as vf_mod
+    from athena.verify_fix import CommandCheckResult
+
+    monkeypatch.setattr(
+        vf_mod,
+        "_run_typechecks",
+        lambda *_a, **_kw: [
+            CommandCheckResult(tool="python:py_compile", command="python -m py_compile api.py caller.py", status="passed", exit_code=0)
+        ],
+    )
+
+    rep = verify_fix_state(repo, base_ref="v1", target_ref="HEAD", run_typecheck=True, run_tests=False)
+    assert rep.status == "ok"
+    assert rep.verified_ok is False
+    assert rep.verification_status == "unverified_checks_disabled"
+    assert rep.verification_confidence == "none"
+    assert any("--no-tests" in r for r in rep.unverified_reasons)
+
+
+def test_removed_import_and_yaml_jinja_template_refs_detected_and_downgrade_confidence(
+    tmp_path: Path,
+) -> None:
+    """Removed Python imports (filter registrations) and YAML/Jinja refs must be detected and downgrade confidence."""
+    repo = tmp_path / "nemo_template_case"
+    _init_repo(repo)
+    (repo / "pkg").mkdir()
+    (repo / "prompts").mkdir()
+    (repo / "tests").mkdir()
+    (repo / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "pkg" / "filters.py").write_text(
+        "def first_turns(turns: list, n: int) -> list:\n"
+        "    return turns[:n]\n\n"
+        "def last_turns(turns: list, n: int) -> list:\n"
+        "    return turns[-n:]\n",
+        encoding="utf-8",
+    )
+    (repo / "pkg" / "taskmanager.py").write_text(
+        "from pkg.filters import first_turns, last_turns\n\n"
+        "FILTERS = {'first_turns': first_turns, 'last_turns': last_turns}\n",
+        encoding="utf-8",
+    )
+    (repo / "prompts" / "cohere.yml").write_text(
+        "prompts:\n"
+        "  - task: general\n"
+        "    content: '{{ history | last_turns(1) }}'\n",
+        encoding="utf-8",
+    )
+    (repo / "tests" / "test_filters.py").write_text(
+        "from pkg.filters import last_turns\n\n"
+        "def test_last_turns():\n"
+        "    assert last_turns([1, 2, 3], 1) == [3]\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    # 1. Remove first_turns (leaving stale import in taskmanager.py) and add required param to last_turns
+    (repo / "pkg" / "filters.py").write_text(
+        "def take_first_turns(n: int, turns: list) -> list:\n"
+        "    return turns[:n]\n\n"
+        "def last_turns(turns: list, n: int, skip_system: bool) -> list:\n"
+        "    return turns[-n:]\n",
+        encoding="utf-8",
+    )
+    # Update Python test caller for last_turns so Python tests pass, while prompts/cohere.yml still calls last_turns(1)
+    (repo / "tests" / "test_filters.py").write_text(
+        "from pkg.filters import last_turns\n\n"
+        "def test_last_turns():\n"
+        "    assert last_turns([1, 2, 3], 1, skip_system=False) == [3]\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 break filters")
+
+    ext = extract_revision_range_data(repo, base_ref="v1", target_ref="HEAD")
+    struct = run_structural_code_analysis(ext)
+
+    # Check 1: taskmanager.py stale import of removed `first_turns` is caught as a broken caller
+    first_findings = [f for f in struct.deterministic_breaking_findings if f.affected_symbol == "first_turns"]
+    assert first_findings, "Expected breaking finding for removed first_turns"
+    assert any(
+        c.caller_file == "pkg/taskmanager.py" and c.arity_mismatch_detected
+        for c in first_findings[0].affected_callers
+    ), "Expected stale import in pkg/taskmanager.py to be flagged as a broken caller"
+
+    # Check 2: prompts/cohere.yml Jinja reference to `last_turns` is flagged as template_or_config_reference
+    tpl_refs = [
+        u for u in struct.unresolved_dynamic_calls if u.pattern_kind == "template_or_config_reference"
+    ]
+    assert any(
+        u.file_path == "prompts/cohere.yml" and u.referenced_symbol_hint == "last_turns"
+        for u in tpl_refs
+    ), f"Expected prompts/cohere.yml template_or_config_reference, got {tpl_refs}"
+
+    # Check 3: After fixing taskmanager.py import (so 0 Python broken callers and pytest passes),
+    # verify_fix_state must downgrade confidence from 'high' to 'medium' due to prompts/cohere.yml!
+    (repo / "pkg" / "taskmanager.py").write_text(
+        "from pkg.filters import take_first_turns, last_turns\n\n"
+        "FILTERS = {'first_turns': lambda h, n: take_first_turns(n, h), 'last_turns': last_turns}\n",
+        encoding="utf-8",
+    )
+    rep = verify_fix_state(repo, base_ref="v1", target_ref="WORKING_TREE", run_typecheck=True, run_tests=True)
+    assert rep.status == "ok"
+    assert rep.verified_ok is True
+    assert rep.verification_confidence == "medium", f"Expected downgraded confidence 'medium', got {rep.verification_confidence}"
+    assert any("prompts/cohere.yml" in r for r in rep.unverified_reasons)
+

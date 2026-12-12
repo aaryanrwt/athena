@@ -91,9 +91,9 @@ flowchart LR
 ```
 
 1. **Map.** `athena map` and `athena graph` index exports and call sites into a local graph at `.athena/graph.json`.
-2. **Detect.** `athena breaking-changes` identifies removed symbols, new required parameters, changed defaults, and argument shifts, then traces every affected caller. Dynamic code paths such as `getattr` and `eval` are reported as partial rather than silently ignored.
-3. **Fix.** `athena fix` applies patches only when they are provably safe. Semantic changes are routed to review or to AI-assisted repair.
-4. **Verify.** `athena verify-fix` runs the relevant toolchain (for example `pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) and returns `verified_pass` only when checks ran and passed. Missing toolchains or explicitly disabled checks (`--no-typecheck --no-tests`) are reported as unverified (`unverified_missing_toolchain` or `unverified_checks_disabled`), never as success.
+2. **Detect.** `athena breaking-changes` identifies removed symbols, new required parameters, changed defaults, and argument shifts, then traces every affected caller (including stale imports of removed Python symbols). Dynamic code paths such as `getattr`, `eval`, and non-Python YAML/Jinja template references (`.yml`, `.yaml`, `.j2`, `.jinja`, `.jinja2`) are reported as partial rather than silently ignored.
+3. **Fix.** `athena fix` applies patches only when they are provably safe (for example, 1-to-1 renames only when parameter names, order, kinds, and defaults match). Semantic or signature-changing refactors are routed to review or to AI-assisted repair, and if a mechanical patch fails verification it rolls back and hands the findings to AI instead of stopping with zero tasks.
+4. **Verify.** `athena verify-fix` runs the relevant toolchain (for example `pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) and returns `verified_pass` only when checks ran and passed. Missing toolchains or disabled checks (including `--no-tests` when only syntax checks ran for an active breaking change) fail closed as `unverified_missing_toolchain` or `unverified_checks_disabled`, and `verified_pass` confidence is automatically downgraded when non-Python template or config references exist for a changed symbol.
 
 **Supported languages:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby, and Scala.
 

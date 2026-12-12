@@ -148,6 +148,7 @@ class UnresolvedDynamicCallItem(BaseModel):
         "importlib_dynamic",
         "ts_bracket_dispatch",
         "kwargs_passthrough",
+        "template_or_config_reference",
     ]
     snippet: str
     referenced_symbol_hint: str | None = None
