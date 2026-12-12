@@ -48,18 +48,64 @@
 
 ## Overview
 
-Athena is a local-first CLI and MCP server that detects breaking API changes before they reach your main branch. It maps every caller affected by a change, applies safe deterministic fixes where the intent is unambiguous, and verifies the result against your real compilers and test suites. For semantic changes that static rules cannot resolve, Athena hands bounded, sandboxed context to an AI model or coding agent and rolls back bit-for-bit if verification fails.
+You rename one function. Your `git diff` is two lines. Three files away, production breaks.
 
-Everything runs on your machine. There are no cloud uploads and no vector databases.
+```diff
+# shop/pricing.py (looks harmless in code review)
+- def get_price(item: str, qty: int) -> float:
++ def fetch_price(item: str, qty: int) -> float:
+```
 
-**Key capabilities**
+```text
+# shop/cart.py (never opened, broken at runtime)
+ImportError: cannot import name 'get_price' from 'shop.pricing'
+```
 
-- **Breaking-change detection** across 14 languages using Python `ast` and Tree-sitter, with full caller blast radius.
-- **Impacted test selection** ranked by changed symbols and their callers.
-- **Deterministic fixes** for mechanical refactors (renames, keyword changes, argument swaps, `None` guards, docstring sync) with zero false edits on real-world replays.
-- **AI-assisted repair** through local Ollama models, any OpenAI-compatible HTTP endpoint, or zero-key MCP `handoff`.
-- **Fail-closed verification** that reports success only when compilers and tests actually ran and passed.
-- **Bit-exact rollback** that preserves line endings, BOMs, and unrelated uncommitted work.
+**Athena** is a local-first CLI and MCP server that catches every broken caller before merge, applies provably safe fixes, and verifies against your real compilers and tests. Everything runs on your machine with zero cloud uploads and no vector databases.
+
+- **Catch every broken caller** across 14 languages (0 crashes across 120 real OpenAI, Microsoft, and Anthropic commits).
+- **Run only the tests that matter** ranked by changed symbols and callers (82.5% top-20 recall on real commits).
+- **Auto-fix only what is provably safe** for mechanical refactors (0 false safe edits across 214 audited commits).
+- **Stop AI agents from cheating tests** with AST-level assertion guards that block deleted asserts and skip markers.
+- **Never trust a fake green check** with fail-closed verification across 13 live language toolchains (0 false greens).
+- **Roll back cleanly on any failure** with 100% bit-exact restoration preserving line endings, BOMs, and dirty trees.
+
+## Built for AI Coding Agents
+
+AI coding tools edit files fast, miss callers in files they never opened, and sometimes weaken tests just to report a passing run. Athena acts as a local, deterministic guardrail between your agent and your main branch.
+
+- **Workspace-jailed MCP server:** 18 tools, 6 resources, and 4 workflow prompts over `stdio` or loopback HTTP, with `--allowed-root` path jailing and true zero-write `--read-only` mode.
+- **Bounded semantic repair:** `athena repair` hands only affected caller slices, the full definition diff, and read-only candidate context to your active MCP client (`--provider handoff`), local Ollama models, or any OpenAI-compatible endpoint.
+- **Fail-closed safety loop:** Every AI edit is checked for syntax errors and test-assertion weakening, verified against real compilers and tests, and rolled back bit-for-bit if verification fails.
+
+```bash
+# Connect to Cursor, Claude Desktop, or VS Code
+athena init-mcp cursor
+
+# Run a strict read-only, workspace-jailed MCP server (zero .athena/ disk writes)
+athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+```
+
+<details>
+<summary><strong>AI Repair CLI Commands &amp; Provider Options</strong></summary>
+
+```bash
+# Hand bounded context to any active MCP client (zero extra API keys)
+athena repair . --base main --target WORKING_TREE --provider handoff
+
+# Any local model through Ollama
+athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
+
+# Any OpenAI-compatible HTTP endpoint
+athena repair . --base main --target WORKING_TREE --provider openai-compat \
+  --base-url <endpoint-url> --model <your-model> --apply
+```
+
+Live-verified providers: `handoff`, `ollama`, and `openai-compat` (use `--provider auto` to detect what is available). Athena does not require any specific model; pass `--model` or set `ATHENA_AI_MODEL` / `ATHENA_OLLAMA_MODEL` for whichever model fits your hardware. Experimental CLI adapters (`claude-code`, `codex`, `cursor`, `hermes`, `pi`) and direct `anthropic` HTTP are mock/preflight-tested only and need community contributors with active subscriptions to verify live (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+On machines with limited GPU memory, keep detection and verification local and use `handoff` or a hosted endpoint for complex semantic refactors.
+
+</details>
 
 ## How Athena Differs
 
@@ -70,12 +116,12 @@ Tools like **griffe** detect Python API signature breaks, **semantic-release** a
 ## Table of Contents
 
 - [Demo](#demo)
+- [Built for AI Coding Agents](#built-for-ai-coding-agents)
 - [How Athena Differs](#how-athena-differs)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [How It Works](#how-it-works)
-- [AI-Assisted Repair](#ai-assisted-repair)
-- [MCP and CI Integration](#mcp-and-ci-integration)
+- [CI Integration](#ci-integration)
 - [Benchmarks](#benchmarks)
 - [Documentation](#documentation)
 - [Star History](#star-history)
@@ -121,6 +167,9 @@ flowchart LR
     Fix --> Verify["Verify or Roll Back"]
 ```
 
+<details>
+<summary><strong>Pipeline Details, Supported Languages (14), and Core Commands</strong></summary>
+
 1. **Map.** `athena map` and `athena graph` index exports and call sites into a local graph at `.athena/graph.json`.
 2. **Detect.** `athena breaking-changes` identifies removed symbols, new required parameters, changed defaults, and argument shifts, then traces every affected caller (including stale imports of removed Python symbols). Dynamic code paths such as `getattr`, `eval`, and non-Python YAML/Jinja template references (`.yml`, `.yaml`, `.j2`, `.jinja`, `.jinja2`) are reported as partial rather than silently ignored.
 3. **Fix.** `athena fix` applies patches only when they are provably safe (for example, 1-to-1 renames only when parameter names, order, kinds, and defaults match). Semantic or signature-changing refactors are routed to review or to AI-assisted repair, and if a mechanical patch fails verification it rolls back and hands the findings to AI instead of stopping with zero tasks.
@@ -141,37 +190,9 @@ flowchart LR
 
 The full reference for all 21 subcommands is in [docs/cli-examples.md](docs/cli-examples.md).
 
-## AI-Assisted Repair
+</details>
 
-`athena repair` sends only the affected caller slices, the full definition diff, read-only candidate context (from test imports and sibling files), and any files flagged by compiler or test errors to the model. Edits are restricted to an allowlist of files inside the repository, guarded against syntax errors and AST-level test assertion weakening, and verified before being kept.
-
-```bash
-# Hand bounded context to any active MCP client (zero extra API keys)
-athena repair . --base main --target WORKING_TREE --provider handoff
-
-# Any local model through Ollama
-athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
-
-# Any OpenAI-compatible HTTP endpoint
-athena repair . --base main --target WORKING_TREE --provider openai-compat \
-  --base-url <endpoint-url> --model <your-model> --apply
-```
-
-Live-verified providers: `handoff`, `ollama`, and `openai-compat` (use `--provider auto` to detect what is available). Athena does not require any specific model; pass `--model` or set `ATHENA_AI_MODEL` / `ATHENA_OLLAMA_MODEL` for whichever model fits your hardware. Experimental CLI adapters (`claude-code`, `codex`, `cursor`, `hermes`, `pi`) and direct `anthropic` HTTP are mock/preflight-tested only and need community contributors with active subscriptions to verify live (see [CONTRIBUTING.md](CONTRIBUTING.md)).
-
-> **Recommendation:** On machines with limited GPU memory, keep detection and verification local and use `handoff` or a hosted endpoint for complex semantic refactors.
-
-## MCP and CI Integration
-
-Athena exposes 18 MCP tools, 6 resources, and 4 workflow prompts over `stdio` or loopback HTTP.
-
-```bash
-# Generate client configuration (cursor, claude-desktop, vscode)
-athena init-mcp cursor
-
-# Start a strict read-only, workspace-jailed MCP server (zero .athena/ disk writes)
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
-```
+## CI Integration
 
 GitHub Actions:
 
