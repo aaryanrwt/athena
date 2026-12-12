@@ -3522,7 +3522,7 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
             return _caller_text_cache[rel_fp]
         raw = extraction.target_blobs.get(rel_fp)
         if raw is not None:
-            txt = decode_bytes_safely(raw)
+            txt = raw if isinstance(raw, str) else decode_bytes_safely(raw)
         else:
             disk_p = extraction.repo_path / rel_fp
             try:
