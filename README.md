@@ -39,13 +39,11 @@
 ## Demo
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.mp4">
-    <img src="assets/athena-cli-demo-poster.png" alt="Watch Athena CLI 50-second live demo video" width="100%" />
-  </a>
+  <img src="assets/athena-cli-demo.gif" alt="Athena CLI 50-second live demo: breaking rename detected, fixed deterministically, and verified fail-closed" width="100%" />
 </p>
 
 <p align="center">
-  <sub>50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed (<a href="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.mp4">download MP4</a>).</sub>
+  <sub>50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed.</sub>
 </p>
 
 ## Overview
