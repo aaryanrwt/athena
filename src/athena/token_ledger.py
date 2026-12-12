@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from athena.security import redact_secrets
+from athena.security import is_read_only_mode, redact_secrets
 
 _LEDGER_LOCK = threading.Lock()
 
@@ -93,7 +93,7 @@ def record_token_saving(
         "expanded": expanded,
         "detail": redact_secrets(detail)[:120] if detail else "",
     }
-    if _is_ledger_disabled():
+    if _is_ledger_disabled() or is_read_only_mode():
         return entry
 
     dest = _ledger_path()

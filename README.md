@@ -138,8 +138,8 @@ Athena exposes 18 MCP tools, 6 resources, and 4 workflow prompts over `stdio` or
 # Generate client configuration (cursor, claude-desktop, vscode)
 athena init-mcp cursor
 
-# Start a read-only MCP server
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only
+# Start a strict read-only, workspace-jailed MCP server (zero .athena/ disk writes)
+athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
 ```
 
 GitHub Actions:

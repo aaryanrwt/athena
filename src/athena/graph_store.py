@@ -41,7 +41,7 @@ from athena.git_inspector import (
     MAX_SOURCE_BLOB_BYTES,
     run_git_command,
 )
-from athena.security import is_safe_repo_file, redact_secrets, validate_repo_path
+from athena.security import is_read_only_mode, is_safe_repo_file, redact_secrets, validate_repo_path
 
 _GRAPH_SCHEMA_VERSION = 1
 
@@ -737,7 +737,7 @@ def build_code_graph(
         unknowns=all_unknowns,
     )
 
-    if persist:
+    if persist and not is_read_only_mode():
         _atomic_write_json(cache_path, {"schema_version": _GRAPH_SCHEMA_VERSION, "files": new_cache})
         _atomic_write_json(graph_path, graph.model_dump(mode="json"))
 
@@ -771,10 +771,11 @@ class GraphSnapshotManager:
         graph_file = repo_root / ".athena" / "graph.json"
         disk_mtime = graph_file.stat().st_mtime_ns if graph_file.is_file() else 0
 
+        ro_mode = is_read_only_mode()
         if not rebuild:
             with self._lock:
                 entry = self._snapshots.get(repo_key)
-            if entry is not None and entry[1] == disk_mtime and disk_mtime > 0:
+            if entry is not None and entry[1] == disk_mtime and (disk_mtime > 0 or ro_mode):
                 return entry[0]
             if disk_mtime > 0:
                 disk_snap = load_code_graph(repo_root)
@@ -783,7 +784,7 @@ class GraphSnapshotManager:
                         self._snapshots[repo_key] = (disk_snap, disk_mtime)
                     return disk_snap
 
-        fresh = build_code_graph(repo_root, persist=True, use_cache=True)
+        fresh = build_code_graph(repo_root, persist=not ro_mode, use_cache=not ro_mode)
         fresh_mtime = graph_file.stat().st_mtime_ns if graph_file.is_file() else 0
         with self._lock:
             self._snapshots[repo_key] = (fresh, fresh_mtime)

@@ -73,6 +73,10 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _REMEDIATION_HINTS: dict[str, tuple[bool, str]] = {
     "EMPTY_REPO_PATH": (False, "Provide a non-empty local Git repository directory path."),
     "REPO_PATH_NOT_FOUND": (False, "Verify the repository path exists and is readable."),
+    "REPO_PATH_OUTSIDE_ALLOWED_ROOTS": (
+        False,
+        "Pass a repository path inside the configured --allowed-root / ATHENA_ALLOWED_ROOTS workspace boundary.",
+    ),
     "NOT_A_GIT_REPO": (False, "Initialize Git or pass the root directory of a valid Git repository."),
     "REVISION_NOT_FOUND": (False, "Verify that base_ref and target_ref exist locally (`git branch -a`, `git tag`)."),
     "INVALID_GIT_REF": (False, "Use valid Git ref names without leading dashes, '..' ranges, or whitespace."),
@@ -1400,6 +1404,7 @@ def run_mcp_server(
     toolsets: str | Sequence[str] | None = None,
     read_only: bool = False,
     allow_remote: bool = False,
+    allowed_roots: Sequence[str] | None = None,
 ) -> None:
     """Start the Athena MCP server over stdio or loopback-guarded streamable-http."""
     if transport not in VALID_TRANSPORTS:
@@ -1416,6 +1421,30 @@ def run_mcp_server(
             "REMOTE_BIND_BLOCKED",
             f"Refusing non-loopback streamable-http host '{clean_host}' without allow_remote=True.",
         )
+
+    if read_only:
+        os.environ["ATHENA_READ_ONLY"] = "1"
+    if allowed_roots:
+        resolved_roots: list[str] = []
+        for raw_root in allowed_roots:
+            cleaned = str(raw_root or "").strip()
+            if not cleaned:
+                continue
+            try:
+                p_root = Path(cleaned).expanduser().resolve(strict=True)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise AthenaValidationError(
+                    "INVALID_ALLOWED_ROOT",
+                    f"Allowed root does not exist or cannot be resolved: {cleaned}",
+                ) from exc
+            if not p_root.is_dir():
+                raise AthenaValidationError(
+                    "INVALID_ALLOWED_ROOT",
+                    f"Allowed root is not a directory: {p_root}",
+                )
+            resolved_roots.append(str(p_root))
+        if resolved_roots:
+            os.environ["ATHENA_ALLOWED_ROOTS"] = os.pathsep.join(resolved_roots)
 
     server = (
         mcp_app

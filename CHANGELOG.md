@@ -23,6 +23,11 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - Verified **`19 / 19` (`100.0%`)** on `tests/evaluation/run_quality_benchmark.py`.
   - Live-tested `openai/openai-agents-python@0d4a52b56` (`usage_delta` removed, `13` broken callers): raising the caller cap (`8 -> 12`) with pre-truncation error locations enabled `nvidia/nemotron-3.5-bolt-e4b` to eliminate **`13 / 13` (`100%`) broken AST callers** across `4` files while `verify-fix` caught the remaining behavioral test mismatch and restored every file bit-for-bit (`100%` SHA-256 rollback).
   - Added 4 unit tests covering `unverified_checks_disabled`, read-only `candidate_context` isolation, AST test-assertion preservation, and pre-truncation `error_locations`.
+- **MCP Security & Codemod Hardening (`src/athena/security.py`, `src/athena/mcp_server.py`, `src/athena/graph_store.py`, `src/athena/token_ledger.py`, `src/athena/evidence_store.py`, `src/athena/remediation.py`, `src/athena/cli.py`)**:
+  - Added repeatable `--allowed-root` CLI option on `athena mcp` and `ATHENA_ALLOWED_ROOTS` env enforcement in `validate_repo_path()` (`REPO_PATH_OUTSIDE_ALLOWED_ROOTS`) so MCP clients cannot inspect directories outside the configured workspace boundary.
+  - Enforced true zero-write `--read-only` mode (`ATHENA_READ_ONLY=1`), preventing `.athena/` graph caches, token ledger writes, and disk evidence persistence inside target directories.
+  - Added safe deterministic mechanical rewriting for Python positional-to-keyword-only parameter migrations (e.g., `calculate_tax(total, 0.2)` -> `calculate_tax(total, rate=0.2)`).
+  - Added `render_fix_plan_diff()` to merge multiple non-overlapping edits per file into one unified diff and explicitly label `review_required` `TODO_VALUE` placeholder drafts as `# [REVIEW REQUIRED - NOT APPLIED: ...]`.
 
 ## 1.4.0
 

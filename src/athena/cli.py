@@ -169,7 +169,13 @@ def main(argv: list[str] | None = None) -> int:
     p_mcp.add_argument(
         "--read-only",
         action="store_true",
-        help="Expose only read-only MCP tools (excludes file-writing release note tools)",
+        help="Strict read-only MCP mode (excludes write-capable tools and disables .athena/ cache and ledger writes)",
+    )
+    p_mcp.add_argument(
+        "--allowed-root",
+        action="append",
+        default=None,
+        help="Restrict repo_path to this directory (repeatable; or set ATHENA_ALLOWED_ROOTS)",
     )
     p_mcp.add_argument(
         "--allow-remote",
@@ -400,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
                 toolsets=args.toolsets,
                 read_only=args.read_only,
                 allow_remote=args.allow_remote,
+                allowed_roots=args.allowed_root,
             )
             return 0
         except AthenaValidationError as exc:
@@ -615,17 +622,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if diag.get("status") == "ok" else 1
 
     if args.command == "fix":
-        res = generate_fix_plan(
+        from athena.remediation import render_fix_plan_diff
+
+        plan_obj = generate_fix_plan(
             repo_path=args.repo_path,
             base_ref=args.base,
             target_ref=args.target,
             apply=args.apply,
             include_review_required=args.include_review_required,
             include_low_confidence=args.include_low_confidence,
-        ).model_dump(mode="json")
+        )
+        res = plan_obj.model_dump(mode="json")
         if args.format == "diff" and res.get("status") == "ok":
-            diffs = [p["unified_diff"] for p in res.get("patches", []) if p.get("unified_diff")]
-            print("\n".join(diffs) if diffs else "# No concrete line edits generated (see --format json for migration guides).")
+            rendered = render_fix_plan_diff(args.repo_path, plan_obj)
+            print(rendered if rendered else "# No concrete line edits generated (see --format json for migration guides).")
         else:
             print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "ok" else 1

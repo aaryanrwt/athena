@@ -1943,3 +1943,145 @@ def test_pre_truncation_error_locations_preserved_beyond_2500_chars(tmp_path: Pa
     assert res.truncated is True
     assert "mid_module.py:2" not in res.output_excerpt
     assert "mid_module.py:2" in res.error_locations
+
+
+def test_allowed_roots_blocks_outside_repo_path_and_allows_inside(tmp_path: Path, monkeypatch) -> None:
+    from athena.mcp_server import get_repo_map_tool
+    from athena.security import AthenaValidationError, validate_repo_path
+
+    allowed = tmp_path / "workspace"
+    allowed.mkdir()
+    inside = allowed / "my_repo"
+    inside.mkdir()
+    (inside / "app.py").write_text("def hello():\n    return 1\n", encoding="utf-8")
+
+    outside = tmp_path / "outside_dir"
+    outside.mkdir()
+    (outside / "secret.py").write_text("SECRET = 1\n", encoding="utf-8")
+
+    monkeypatch.setenv("ATHENA_ALLOWED_ROOTS", str(allowed))
+    monkeypatch.setenv("ATHENA_READ_ONLY", "1")
+
+    assert validate_repo_path(inside) == inside.resolve()
+    with pytest.raises(AthenaValidationError) as exc_info:
+        validate_repo_path(outside)
+    assert exc_info.value.code == "REPO_PATH_OUTSIDE_ALLOWED_ROOTS"
+
+    err_res = get_repo_map_tool(str(outside))
+    assert err_res["status"] == "error"
+    assert err_res["error_code"] == "REPO_PATH_OUTSIDE_ALLOWED_ROOTS"
+
+    ok_res = get_repo_map_tool(str(inside))
+    assert ok_res["status"] == "ok"
+
+
+def test_read_only_mode_creates_zero_athena_cache_files(tmp_path: Path, monkeypatch) -> None:
+    from athena.evidence_store import EvidenceStore
+    from athena.mcp_server import get_repo_map_tool, query_code_graph_tool
+
+    repo = tmp_path / "ro_repo"
+    repo.mkdir()
+    (repo / "mod.py").write_text("def calc(x: int) -> int:\n    return x + 1\n", encoding="utf-8")
+    gain_log = tmp_path / "gain.jsonl"
+    ev_dir = tmp_path / "ev_store"
+
+    monkeypatch.setenv("ATHENA_READ_ONLY", "1")
+    monkeypatch.setenv("ATHENA_GAIN_LOG", str(gain_log))
+
+    m_res = get_repo_map_tool(str(repo))
+    assert m_res["status"] == "ok"
+    g_res = query_code_graph_tool(str(repo), query="calc")
+    assert g_res["status"] == "ok"
+
+    store = EvidenceStore(persist_dir=ev_dir)
+    store.retain("test_kind", {"status": "ok", "repo_path": str(repo)})
+
+    assert not (repo / ".athena").exists(), "Read-only mode must not create .athena/ in target repo"
+    assert not gain_log.exists(), "Read-only mode must not write token ledger"
+    assert not ev_dir.exists(), "Read-only mode must not persist evidence files on disk"
+
+
+def test_positional_to_keyword_only_safe_mechanical_fix(tmp_path: Path) -> None:
+    repo = tmp_path / "kwonly_fix"
+    _init_repo(repo)
+    (repo / "pricing.py").write_text(
+        "def calculate_tax(total: float, rate: float) -> float:\n"
+        "    return total * rate\n",
+        encoding="utf-8",
+    )
+    (repo / "service.py").write_text(
+        "from pricing import calculate_tax\n\n"
+        "def bill(total: float) -> float:\n"
+        "    return calculate_tax(total, 0.2)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "pricing.py").write_text(
+        "def calculate_tax(total: float, *, rate: float) -> float:\n"
+        "    return total * rate\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 make rate keyword-only")
+
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=True)
+    assert plan.status == "ok"
+    assert plan.safe_patches_count >= 1
+    assert plan.applied_count >= 1
+    updated = (repo / "service.py").read_text(encoding="utf-8")
+    assert "calculate_tax(total, rate=0.2)" in updated
+    assert "TODO_VALUE" not in updated
+
+
+def test_render_fix_plan_diff_merges_per_file_hunks_and_labels_todo_placeholders(tmp_path: Path) -> None:
+    from athena.remediation import render_fix_plan_diff
+
+    repo = tmp_path / "merged_diffs"
+    _init_repo(repo)
+    (repo / "api.py").write_text(
+        "def get_user(uid: int) -> str:\n"
+        "    return str(uid)\n\n"
+        "def calculate_tax(total: float, rate: float) -> float:\n"
+        "    return total * rate\n\n"
+        "def send_email(to: str, body: str) -> bool:\n"
+        "    return bool(to and body)\n",
+        encoding="utf-8",
+    )
+    (repo / "service.py").write_text(
+        "from api import get_user, calculate_tax, send_email\n\n"
+        "def run_flow(uid: int, total: float) -> tuple[str, float, bool]:\n"
+        "    u = get_user(uid)\n"
+        "    t = calculate_tax(total, 0.2)\n"
+        "    ok = send_email('a@b.com', 'hi')\n"
+        "    return u, t, ok\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "api.py").write_text(
+        "def fetch_user(uid: int) -> str:\n"
+        "    return str(uid)\n\n"
+        "def calculate_tax(total: float, *, rate: float) -> float:\n"
+        "    return total * rate\n\n"
+        "def send_email(to: str, body: str, sender: str) -> bool:\n"
+        "    return bool(to and body and sender)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 multi breaking")
+
+    plan = generate_fix_plan(repo, base_ref="v1", target_ref="HEAD", apply=False)
+    rendered = render_fix_plan_diff(repo, plan)
+    # Safe section merges both safe edits for service.py into a single unified diff header
+    safe_part = rendered.split("# [REVIEW REQUIRED")[0]
+    assert safe_part.count("--- a/service.py") == 1
+    assert "fetch_user(uid)" in safe_part
+    assert "calculate_tax(total, rate=0.2)" in safe_part
+    # Review-required TODO_VALUE draft is explicitly labeled as not applied
+    assert "# [REVIEW REQUIRED - NOT APPLIED: contains placeholder(s) like TODO_VALUE" in rendered
+    assert "sender=TODO_VALUE" in rendered

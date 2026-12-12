@@ -304,6 +304,10 @@ class EvidenceStore:
             return
 
     def _persist_entry(self, entry: _RetainedEntry) -> None:
+        from athena.security import is_read_only_mode
+
+        if is_read_only_mode():
+            return
         storage_dir = self._storage_dir()
         if storage_dir is None:
             return

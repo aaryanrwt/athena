@@ -1038,7 +1038,13 @@ def _build_py_caller_fixes_for_file(
     )
     new_pos_params = [p for p in new_sym.params if p.kind in ("POSITIONAL_ONLY", "POSITIONAL_OR_KEYWORD")]
     new_pos_names = [p.name for p in new_pos_params]
+    new_kwonly_names = {p.name for p in new_sym.params if p.kind == "KEYWORD_ONLY"}
     is_two_arg_swap = len(old_pos_names) == 2 and len(new_pos_names) == 2 and old_pos_names == list(reversed(new_pos_names))
+    can_promote_pos_to_kwonly = (
+        len(old_pos_names) > len(new_pos_names)
+        and old_pos_names[: len(new_pos_names)] == new_pos_names
+        and bool(new_kwonly_names)
+    )
     valid_kw = {p.name for p in new_sym.params if p.kind in ("POSITIONAL_OR_KEYWORD", "KEYWORD_ONLY")}
     has_varkw = any(p.kind == "VAR_KEYWORD" for p in new_sym.params)
 
@@ -1100,6 +1106,44 @@ def _build_py_caller_fixes_for_file(
                 safe_notes.append(f"swap args `{old_pos_names[0]}, {old_pos_names[1]}` at L{caller.line_number}")
                 continue
 
+        # 2.5. Safe positional -> keyword-only conversion (e.g. `f(a, 0.2)` -> `f(a, rate=0.2)`)
+        kw_passed_now = {kw.arg for kw in call_node.keywords if kw.arg is not None}
+        promoted_kw_names: set[str] = set()
+        if (
+            can_promote_pos_to_kwonly
+            and not any(isinstance(a, ast.Starred) for a in call_node.args)
+            and len(new_pos_names) < len(call_node.args) <= len(old_pos_names)
+        ):
+            excess_indices = list(range(len(new_pos_names), len(call_node.args)))
+            if all(
+                old_pos_names[i] in new_kwonly_names and old_pos_names[i] not in kw_passed_now
+                for i in excess_indices
+            ):
+                local_kw_reps: list[tuple[int, int, str, str]] = []
+                spans_ok = True
+                for i in excess_indices:
+                    arg_node = call_node.args[i]
+                    if None in (
+                        getattr(arg_node, "lineno", None),
+                        getattr(arg_node, "col_offset", None),
+                        getattr(arg_node, "end_lineno", None),
+                        getattr(arg_node, "end_col_offset", None),
+                    ):
+                        spans_ok = False
+                        break
+                    a_s = _ast_pos_to_byte(offsets, int(arg_node.lineno), int(arg_node.col_offset), raw_len)
+                    a_e = _ast_pos_to_byte(offsets, int(arg_node.end_lineno), int(arg_node.end_col_offset), raw_len)
+                    arg_src = raw_bytes[a_s:a_e].decode("utf-8", errors="replace")
+                    pname = old_pos_names[i]
+                    local_kw_reps.append((a_s, a_e, f"{pname}={arg_src}", pname))
+                if spans_ok and local_kw_reps:
+                    for a_s, a_e, repl_str, pname in local_kw_reps:
+                        safe_reps.append((a_s, a_e, repl_str))
+                        promoted_kw_names.add(pname)
+                    safe_notes.append(
+                        f"convert positional arg(s) {', '.join(f'`{p}=`' for _, _, _, p in local_kw_reps)} to keyword-only at L{caller.line_number}"
+                    )
+
         # 3. Removed keyword argument passed by caller -> strip kwarg cleanly across single/multi-line
         if not has_varkw:
             removed_kws = [
@@ -1131,8 +1175,8 @@ def _build_py_caller_fixes_for_file(
                 continue
 
         # 4. Missing required parameter -> placeholder kwarg (review_required)
-        pos_passed = len(call_node.args)
-        kw_passed = {kw.arg for kw in call_node.keywords if kw.arg is not None}
+        pos_passed = len(call_node.args) - len(promoted_kw_names)
+        kw_passed = {kw.arg for kw in call_node.keywords if kw.arg is not None} | promoted_kw_names
         missing_req: list[str] = []
         for idx, p in enumerate(new_pos_params):
             if not p.has_default and idx >= pos_passed and not (p.kind == "POSITIONAL_OR_KEYWORD" and p.name in kw_passed):
@@ -1146,7 +1190,7 @@ def _build_py_caller_fixes_for_file(
             placeholders = ", ".join(f"{m}=TODO_VALUE" for m in missing_req)
             ins = (", " + placeholders) if has_existing else placeholders
             rev_reps.append((call_e - 1, call_e - 1, ins))
-            rev_notes.append(f"add required {missing_req} at L{caller.line_number}")
+            rev_notes.append(f"MANUAL EDIT REQUIRED: supply value(s) for {missing_req} at L{caller.line_number}")
 
     out: list[FixPatch] = []
     if safe_reps:
@@ -1962,3 +2006,64 @@ def generate_fix_plan(
             patches=patches,
         )
     )
+
+
+def render_fix_plan_diff(repo_path: str | Path, plan: FixPlanReport) -> str:
+    """Render per-file merged unified diffs, separating safe patches from review-required placeholder drafts."""
+    repo_root = Path(repo_path)
+    safe_patches = [p for p in plan.patches if p.applicability == "safe" and (p.edits or p.unified_diff)]
+    review_patches = [p for p in plan.patches if p.applicability != "safe" and (p.edits or p.unified_diff)]
+
+    def _merge_group(group_patches: list[FixPatch], *, is_review: bool) -> list[str]:
+        by_file: dict[str, list[FixPatch]] = {}
+        for p in group_patches:
+            by_file.setdefault(p.file_path, []).append(p)
+
+        blocks: list[str] = []
+        for rel_file, plist in by_file.items():
+            # Collect non-overlapping FixEdits for this file
+            all_edits: list[FixEdit] = []
+            for p in plist:
+                all_edits.extend(p.edits)
+            all_edits.sort(key=lambda e: (e.start_line, e.end_line))
+            non_overlap: list[FixEdit] = []
+            last_end = 0
+            for ed in all_edits:
+                if ed.start_line > last_end:
+                    non_overlap.append(ed)
+                    last_end = ed.end_line
+
+            disk_path = repo_root / rel_file
+            merged_diff = ""
+            if non_overlap and disk_path.is_file() and is_safe_repo_file(repo_root, disk_path):
+                try:
+                    disk_lines = decode_bytes_safely(disk_path.read_bytes()).splitlines()
+                    merged_diff = _render_unified_diff(rel_file, disk_lines, non_overlap)
+                except OSError:
+                    merged_diff = ""
+            if not merged_diff:
+                merged_diff = "\n".join(p.unified_diff for p in plist if p.unified_diff)
+            if not merged_diff:
+                continue
+
+            if is_review:
+                has_placeholder = "TODO_VALUE" in merged_diff or "TODO_REQUIRED_" in merged_diff
+                warn = (
+                    "# [REVIEW REQUIRED - NOT APPLIED: contains placeholder(s) like TODO_VALUE; edit manually before applying]"
+                    if has_placeholder
+                    else "# [REVIEW REQUIRED - NOT APPLIED: inspect manually before applying]"
+                )
+                summaries = "; ".join(p.summary for p in plist if p.summary)[:240]
+                blocks.append(f"{warn}\n# File: {rel_file} | {summaries}\n{merged_diff}")
+            else:
+                blocks.append(merged_diff)
+        return blocks
+
+    sections: list[str] = []
+    safe_blocks = _merge_group(safe_patches, is_review=False)
+    if safe_blocks:
+        sections.append("\n".join(safe_blocks))
+    review_blocks = _merge_group(review_patches, is_review=True)
+    if review_blocks:
+        sections.append("\n\n".join(review_blocks))
+    return "\n\n".join(sections)

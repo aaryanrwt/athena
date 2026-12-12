@@ -71,8 +71,40 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _QUOTED_LITERAL_RE = re.compile(r"(['\"])([A-Za-z0-9+/=_\-]{28,128})\1")
 
 
+def is_read_only_mode() -> bool:
+    """Return True when Athena is running in strict read-only mode (no cache/ledger/evidence writes)."""
+    return os.environ.get("ATHENA_READ_ONLY", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def get_allowed_roots() -> tuple[Path, ...]:
+    """Return canonicalized workspace root allowlist from ATHENA_ALLOWED_ROOTS (empty means unrestricted)."""
+    raw = os.environ.get("ATHENA_ALLOWED_ROOTS", "").strip()
+    if not raw:
+        return ()
+    roots: list[Path] = []
+    for part in raw.split(os.pathsep):
+        cleaned = part.strip()
+        if not cleaned:
+            continue
+        try:
+            resolved = Path(cleaned).expanduser().resolve(strict=True)
+            if resolved.is_dir() and resolved not in roots:
+                roots.append(resolved)
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return tuple(roots)
+
+
+def _is_within_root(path: Path, root: Path) -> bool:
+    if os.name == "nt":
+        p_norm = Path(os.path.normcase(str(path)))
+        r_norm = Path(os.path.normcase(str(root)))
+        return p_norm == r_norm or p_norm.is_relative_to(r_norm)
+    return path == root or path.is_relative_to(root)
+
+
 def validate_repo_path(repo_path: str | Path) -> Path:
-    """Validate and canonicalize a local directory path, handling Windows paths safely."""
+    """Validate and canonicalize a local directory path, enforcing ATHENA_ALLOWED_ROOTS when configured."""
     if not repo_path or not str(repo_path).strip():
         raise AthenaValidationError("EMPTY_REPO_PATH", "Repository path must not be empty.")
     raw_str = str(repo_path).strip()
@@ -91,6 +123,16 @@ def validate_repo_path(repo_path: str | Path) -> Path:
             "REPO_PATH_NOT_DIRECTORY",
             f"Path is not a directory: {resolved}",
         )
+
+    raw_allowed = os.environ.get("ATHENA_ALLOWED_ROOTS", "").strip()
+    if raw_allowed:
+        allowed_roots = get_allowed_roots()
+        if not allowed_roots or not any(_is_within_root(resolved, root) for root in allowed_roots):
+            raise AthenaValidationError(
+                "REPO_PATH_OUTSIDE_ALLOWED_ROOTS",
+                f"Repository path '{resolved}' is outside the configured allowed root(s). "
+                "Configure --allowed-root or ATHENA_ALLOWED_ROOTS to permit this directory.",
+            )
     return resolved
 
 
