@@ -2097,7 +2097,15 @@ def render_fix_plan_diff(repo_path: str | Path, plan: FixPlanReport) -> str:
 
             disk_path = repo_root / rel_file
             merged_diff = ""
-            if non_overlap and disk_path.is_file() and is_safe_repo_file(repo_root, disk_path):
+            # Once patches are applied, the disk already contains the edits: re-rendering them
+            # against disk would show each insertion a second time. Use the stored pre-apply diffs.
+            already_applied = any(p.applied for p in plist)
+            if (
+                not already_applied
+                and non_overlap
+                and disk_path.is_file()
+                and is_safe_repo_file(repo_root, disk_path)
+            ):
                 try:
                     disk_lines = decode_bytes_safely(disk_path.read_bytes()).splitlines()
                     merged_diff = _render_unified_diff(rel_file, disk_lines, non_overlap)

@@ -2446,3 +2446,37 @@ def test_removed_import_and_yaml_jinja_template_refs_detected_and_downgrade_conf
     assert rep.verification_confidence == "medium", f"Expected downgraded confidence 'medium', got {rep.verification_confidence}"
     assert any("prompts/cohere.yml" in r for r in rep.unverified_reasons)
 
+
+def test_fix_apply_diff_output_does_not_duplicate_applied_insertions(tmp_path: Path) -> None:
+    """After --apply, the rendered diff must reflect the change once, not re-diff the patched file."""
+    from athena.remediation import render_fix_plan_diff
+
+    repo = tmp_path / "apply_render"
+    _init_repo(repo)
+    (repo / "shop").mkdir()
+    (repo / "shop" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "shop" / "pricing.py").write_text(
+        "def get_price(item: str, qty: int) -> float:\n    return 1.0 * qty\n", encoding="utf-8"
+    )
+    (repo / "shop" / "cart.py").write_text(
+        "from shop.pricing import get_price\n\n\ndef total() -> float:\n    return get_price('a', 2)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "shop" / "pricing.py").write_text(
+        "def fetch_price(item: str, qty: int) -> float:\n    return 1.0 * qty\n", encoding="utf-8"
+    )
+
+    dry = generate_fix_plan(repo, base_ref="v1", target_ref="WORKING_TREE", apply=False)
+    dry_diff = render_fix_plan_diff(repo, dry)
+    applied = generate_fix_plan(repo, base_ref="v1", target_ref="WORKING_TREE", apply=True)
+    applied_diff = render_fix_plan_diff(repo, applied)
+
+    assert applied.applied_count >= 1
+    on_disk = (repo / "shop" / "pricing.py").read_text(encoding="utf-8")
+    assert on_disk.count("def get_price(") <= 1
+    assert applied_diff.count("+def get_price(") == dry_diff.count("+def get_price(")
+    assert applied_diff.count("+def get_price(") <= 1
+
