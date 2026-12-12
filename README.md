@@ -53,6 +53,7 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 
 ## Table of Contents
 
+- [Demo](#demo)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [How It Works](#how-it-works)
@@ -62,6 +63,14 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 - [Documentation](#documentation)
 - [Star History](#star-history)
 - [License](#license)
+
+## Demo
+
+<video src="assets/athena-cli-demo.mp4" controls muted playsinline width="100%"></video>
+
+<p align="center">
+  <sub>50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed (<a href="assets/athena-cli-demo.mp4">direct MP4</a>).</sub>
+</p>
 
 ## Installation
 
