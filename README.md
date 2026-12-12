@@ -46,6 +46,7 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 - [AI-Assisted Repair](#ai-assisted-repair)
 - [MCP and CI Integration](#mcp-and-ci-integration)
 - [Benchmarks](#benchmarks)
+- [Project Stats](#project-stats)
 - [Documentation](#documentation)
 - [Star History](#star-history)
 - [License](#license)
@@ -188,6 +189,20 @@ All results are measured on real open-source commit history. No results are filt
 On `openai/openai-agents-python@0d4a52b56`, raising the per-task caller cap (`8 -> 12`) with pre-truncation error location preservation eliminated all 13 of 13 broken AST callers across 4 files (`nvidia/nemotron-3.5-bolt-e4b`), while fail-closed verification caught the remaining behavioral test mismatch and restored all bytes bit-for-bit.
 
 The unfiltered suite is intentionally harder: most upstream breaking commits change several modules and tests together, so no caller-only repair can pass. In every unsuccessful case, verification rejected the change and the repository was restored exactly. Methodology, system limitations, and per-repository results are in [docs/evaluation.md](docs/evaluation.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Project Stats
+
+<p align="center">
+  <img src="assets/stats/about.svg" width="400" alt="Athena v1.4.1 Overview" />
+  <img src="assets/stats/summary.svg" width="400" alt="Athena Repository Stats" />
+</p>
+<p align="center">
+  <img src="assets/stats/languages.svg" width="400" alt="Athena Codebase Languages" />
+  <img src="assets/stats/weekly.svg" width="400" alt="Athena Weekly Commit Rhythm" />
+</p>
+<p align="center">
+  <sub>Animated OLED purple cards generated from live repository metrics using <a href="https://github.com/pedrocatalao/github-cool-readme">github-cool-readme</a>.</sub>
+</p>
 
 ## Documentation
 
