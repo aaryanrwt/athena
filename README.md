@@ -36,6 +36,18 @@
   <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="assets/badges/xerj.svg" height="20" /></a>
 </p>
 
+## Demo
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.mp4">
+    <img src="assets/athena-cli-demo-poster.png" alt="Watch Athena CLI 50-second live demo video" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed (<a href="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.mp4">download MP4</a>).</sub>
+</p>
+
 ## Overview
 
 Athena is a local-first CLI and MCP server that detects breaking API changes before they reach your main branch. It maps every caller affected by a change, applies safe deterministic fixes where the intent is unambiguous, and verifies the result against your real compilers and test suites. For semantic changes that static rules cannot resolve, Athena hands bounded, sandboxed context to an AI model or coding agent and rolls back bit-for-bit if verification fails.
@@ -63,18 +75,6 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 - [Documentation](#documentation)
 - [Star History](#star-history)
 - [License](#license)
-
-## Demo
-
-<p align="center">
-  <a href="https://github.com/aaryanrwt/athena/blob/main/assets/athena-cli-demo.mp4">
-    <img src="assets/athena-cli-demo-poster.png" alt="Watch Athena CLI 50-second live demo video" width="100%" />
-  </a>
-</p>
-
-<p align="center">
-  <sub>Click to watch the 50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed (<a href="https://github.com/aaryanrwt/athena/blob/main/assets/athena-cli-demo.mp4">watch MP4</a>).</sub>
-</p>
 
 ## Installation
 
