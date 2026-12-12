@@ -61,9 +61,16 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 - **Fail-closed verification** that reports success only when compilers and tests actually ran and passed.
 - **Bit-exact rollback** that preserves line endings, BOMs, and unrelated uncommitted work.
 
+## How Athena Differs
+
+Tools like **griffe** detect Python API signature breaks, **semantic-release** automates version bumps from commit messages, and **ast-grep** runs structural search-and-replace patterns you write by hand.
+
+**Athena** combines all three stages in one local tool across 14 languages: it automatically traces the caller blast radius of a Git diff, generates safe fixes (or bounded AI repair tasks), and verifies the result against your real compilers and tests with bit-exact rollback if anything fails.
+
 ## Table of Contents
 
 - [Demo](#demo)
+- [How Athena Differs](#how-athena-differs)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [How It Works](#how-it-works)
@@ -179,23 +186,19 @@ Docker, pre-commit hooks, optional Rust acceleration, and provider configuration
 
 ## Benchmarks
 
-All results are measured on real open-source commit history. No results are filtered or simulated.
+**Real-world before and after (`openai/openai-agents-python@0d4a52b56`)**
 
-**Deterministic core (no AI)**
+- **The change:** Removing `usage_delta` left **13 broken call sites** across 4 files (`src/agents/run.py`, `src/agents/run_internal/agent_runner_helpers.py`, `src/agents/run_internal/run_loop.py`, and `tests/test_usage.py`).
+- **Without Athena:** A quick diff review misses downstream callers until CI or production fails.
+- **With Athena:** `athena breaking-changes` pinpointed all 13 callers with exact file and line numbers, `athena repair` cleared all 13 of 13 broken AST call sites, and fail-closed `athena verify-fix` caught the remaining behavioral test mismatch and restored every byte bit-for-bit.
+
+**Deterministic core (measured on real open-source commit history)**
 
 <p align="center">
   <img src="assets/benchmarks-core.svg" alt="Athena Deterministic Core Benchmarks: 120 Big-Tech Commits Audited, 74 Multi-Language Replay Commits, 19 of 19 Ground-Truth Scenarios Passed, 0 False Greens, 13 of 14 Live Toolchains Verified, 100% Bit-Exact Rollback" width="100%" />
 </p>
 
-**AI-assisted repair (reference models used in testing, not required defaults)**
-
-<p align="center">
-  <img src="assets/benchmarks-ai.svg" alt="Athena AI-Assisted Repair Benchmarks across 50 Unfiltered Python Commits and 12 Curated Multi-Language Commits" width="100%" />
-</p>
-
-On `openai/openai-agents-python@0d4a52b56`, raising the per-task caller cap (`8 -> 12`) with pre-truncation error location preservation eliminated all 13 of 13 broken AST callers across 4 files (`nvidia/nemotron-3.5-bolt-e4b`), while fail-closed verification caught the remaining behavioral test mismatch and restored all bytes bit-for-bit.
-
-The unfiltered suite is intentionally harder: most upstream breaking commits change several modules and tests together, so no caller-only repair can pass. In every unsuccessful case, verification rejected the change and the repository was restored exactly. Methodology, system limitations, and per-repository results are in [docs/evaluation.md](docs/evaluation.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+Full AI repair model benchmarks (Pass@1 and Pass@3 across 50 unfiltered and 12 curated commits), unfiltered failure analysis, reproduction methodology, and system limitations are documented in [docs/evaluation.md](docs/evaluation.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 

@@ -14,6 +14,16 @@
 
 ---
 
+## AI-Assisted Repair Benchmarks (Summary)
+
+<p align="center">
+  <img src="../assets/benchmarks-ai.svg" alt="Athena AI-Assisted Repair Benchmarks across 50 Unfiltered Python Commits and 12 Curated Multi-Language Commits" width="100%" />
+</p>
+
+*Note on unfiltered real-world commits:* Most upstream breaking commits modify several modules and behavioral tests together, so caller-only repair cannot pass on its own. In every unsuccessful run (`128 / 128` failed live AI runs), fail-closed verification rejected the change and restored every file bit-for-bit.
+
+---
+
 ## v1.4.1 Big-Tech 120-Commit Audit & Community-Upgrade Verification
 
 ### 1. 120-Commit Deterministic Core & Impacted-Test Recall Audit (`3` Big-Tech Repositories)
