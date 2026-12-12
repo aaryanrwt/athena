@@ -160,14 +160,9 @@ All results are measured on real open-source commit history. No results are filt
 
 **Deterministic core (no AI)**
 
-| Metric | Result |
-| :--- | :--- |
-| Big-tech audit (v1.4.1) | 120 commits across `openai/openai-python`, `microsoft/markitdown`, and `anthropics/anthropic-sdk-python` (0 crashes, 0 false safe edits, 82.50% top-20 test recall) |
-| Multi-language historical replay | 74 commits, 15 repositories, 14 languages (0 crashes, 0 false edits across 94 commits, 60.75% top-20 / 79.56% unlimited recall) |
-| Ground-truth precision/recall suite | 19 of 19 scenarios passed (100.0%) |
-| False green verifications | 0 |
-| Live toolchain verification | 13 of 14 languages |
-| Rollback integrity | 100% bit-exact (18/18 audit + 128/128 live failed AI runs) |
+<p align="center">
+  <img src="assets/benchmarks-core.svg" alt="Athena Deterministic Core Benchmarks: 120 Big-Tech Commits Audited, 74 Multi-Language Replay Commits, 19 of 19 Ground-Truth Scenarios Passed, 0 False Greens, 13 of 14 Live Toolchains Verified, 100% Bit-Exact Rollback" width="100%" />
+</p>
 
 **AI-assisted repair (reference models used in testing, not required defaults)**
 

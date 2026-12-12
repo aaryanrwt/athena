@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="248" viewBox="0 0 960 248" role="img" aria-label="Athena Deterministic Core Benchmarks: 120 Big-Tech Commits Audited, 74 Multi-Language Replay Commits, 19 of 19 Ground-Truth Scenarios Passed, 0 False Green Verifications, 13 of 14 Live Toolchains Verified, 100% Bit-Exact Rollback">
+  <defs>
+    <filter id="cardShadow" x="-4%" y="-8%" width="108%" height="120%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+    <linearGradient id="accentViolet" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="accentSky" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="accentEmerald" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="accentAmber" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+    <linearGradient id="accentIndigo" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <linearGradient id="accentFuchsia" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#E879F9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Card 1: Big-Tech Audit (v1.4.1) -->
+  <clipPath id="clip1"><rect x="6" y="6" width="306" height="110" rx="16"/></clipPath>
+  <g filter="url(#cardShadow)">
+    <g clip-path="url(#clip1)">
+      <rect x="6" y="6" width="306" height="110" fill="#FFFFFF"/>
+      <rect x="6" y="6" width="306" height="4" fill="url(#accentViolet)"/>
+    </g>
+    <rect x="6" y="6" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="22" y="24" width="38" height="38" rx="11" fill="#F3E8FF"/>
+  <g transform="translate(29, 31)">
+    <path d="M12 2L4 5v6c0 5 3.4 9.6 8 11 4.6-1.4 8-6 8-11V5l-8-3z" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M9 12l2 2 4-4" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="72" y="36" fill="#7C3AED" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">BIG-TECH AUDIT (V1.4.1)</text>
+  <text x="72" y="59" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800">120 Commits</text>
+  <text x="22" y="84" fill="#334155" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">OpenAI, Microsoft &amp; Anthropic repos</text>
+  <text x="22" y="101" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">0 crashes · 0 false safe edits · 82.5% top-20 recall</text>
+
+  <!-- Card 2: Multi-Language Historical Replay -->
+  <clipPath id="clip2"><rect x="327" y="6" width="306" height="110" rx="16"/></clipPath>
+  <g filter="url(#cardShadow)">
+    <g clip-path="url(#clip2)">
+      <rect x="327" y="6" width="306" height="110" fill="#FFFFFF"/>
+      <rect x="327" y="6" width="306" height="4" fill="url(#accentSky)"/>
+    </g>
+    <rect x="327" y="6" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="343" y="24" width="38" height="38" rx="11" fill="#E0F2FE"/>
+  <g transform="translate(350, 31)">
+    <circle cx="12" cy="12" r="9" fill="none" stroke="#0284C7" stroke-width="2"/>
+    <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" fill="none" stroke="#0284C7" stroke-width="1.6"/>
+  </g>
+  <text x="393" y="36" fill="#0284C7" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">MULTI-LANGUAGE REPLAY</text>
+  <text x="393" y="59" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800">74 Commits · 14 Langs</text>
+  <text x="343" y="84" fill="#334155" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">15 open-source repositories audited</text>
+  <text x="343" y="101" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">0 false edits (94 commits) · 79.56% max recall</text>
+
+  <!-- Card 3: Ground-Truth Precision/Recall Suite -->
+  <clipPath id="clip3"><rect x="648" y="6" width="306" height="110" rx="16"/></clipPath>
+  <g filter="url(#cardShadow)">
+    <g clip-path="url(#clip3)">
+      <rect x="648" y="6" width="306" height="110" fill="#FFFFFF"/>
+      <rect x="648" y="6" width="306" height="4" fill="url(#accentEmerald)"/>
+    </g>
+    <rect x="648" y="6" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="664" y="24" width="38" height="38" rx="11" fill="#D1FAE5"/>
+  <g transform="translate(671, 31)">
+    <circle cx="12" cy="12" r="9" fill="none" stroke="#059669" stroke-width="2"/>
+    <circle cx="12" cy="12" r="4.5" fill="none" stroke="#059669" stroke-width="2"/>
+    <circle cx="12" cy="12" r="1.5" fill="#059669"/>
+  </g>
+  <text x="714" y="36" fill="#059669" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">GROUND-TRUTH SUITE</text>
+  <text x="714" y="59" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800">19 / 19 (100%)</text>
+  <text x="664" y="84" fill="#334155" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">Precision and recall accuracy suite</text>
+  <text x="664" y="101" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">All breaking-change &amp; caller scenarios passed</text>
+
+  <!-- Card 4: False Green Verifications -->
+  <clipPath id="clip4"><rect x="6" y="130" width="306" height="110" rx="16"/></clipPath>
+  <g filter="url(#cardShadow)">
+    <g clip-path="url(#clip4)">
+      <rect x="6" y="130" width="306" height="110" fill="#FFFFFF"/>
+      <rect x="6" y="130" width="306" height="4" fill="url(#accentAmber)"/>
+    </g>
+    <rect x="6" y="130" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="22" y="148" width="38" height="38" rx="11" fill="#FEF3C7"/>
+  <g transform="translate(29, 155)">
+    <rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="#D97706" stroke-width="2"/>
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <text x="72" y="160" fill="#D97706" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">FALSE GREEN VERIFICATIONS</text>
+  <text x="72" y="183" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800">0 False Greens</text>
+  <text x="22" y="208" fill="#334155" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">Strictly fail-closed verification</text>
+  <text x="22" y="225" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">Missing toolchains &amp; disabled checks never pass</text>
+
+  <!-- Card 5: Live Toolchain Verification -->
+  <clipPath id="clip5"><rect x="327" y="130" width="306" height="110" rx="16"/></clipPath>
+  <g filter="url(#cardShadow)">
+    <g clip-path="url(#clip5)">
+      <rect x="327" y="130" width="306" height="110" fill="#FFFFFF"/>
+      <rect x="327" y="130" width="306" height="4" fill="url(#accentIndigo)"/>
+    </g>
+    <rect x="327" y="130" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="343" y="148" width="38" height="38" rx="11" fill="#E0E7FF"/>
+  <g transform="translate(350, 155)">
+    <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="#4F46E5" stroke-width="2"/>
+    <path d="M7.5 10l2.5 2.5-2.5 2.5M12 15h4" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="393" y="160" fill="#4F46E5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">LIVE TOOLCHAIN CHECKS</text>
+  <text x="393" y="183" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800">13 / 14 Languages</text>
+  <text x="343" y="208" fill="#334155" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">Real local compilers &amp; test runners</text>
+  <text x="343" y="225" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">Python, Go, Rust, TS, JS, C#, Java, C/C++ &amp; more</text>
+
+  <!-- Card 6: Rollback Integrity -->
+  <clipPath id="clip6"><rect x="648" y="130" width="306" height="110" rx="16"/></clipPath>
+  <g filter="url(#cardShadow)">
+    <g clip-path="url(#clip6)">
+      <rect x="648" y="130" width="306" height="110" fill="#FFFFFF"/>
+      <rect x="648" y="130" width="306" height="4" fill="url(#accentFuchsia)"/>
+    </g>
+    <rect x="648" y="130" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <rect x="664" y="148" width="38" height="38" rx="11" fill="#FAE8FF"/>
+  <g transform="translate(671, 155)">
+    <path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6" fill="none" stroke="#9333EA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M4 4v4.6h4.6" fill="none" stroke="#9333EA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="714" y="160" fill="#9333EA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">ROLLBACK INTEGRITY</text>
+  <text x="714" y="183" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800">100% Bit-Exact</text>
+  <text x="664" y="208" fill="#334155" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">18/18 audit + 128/128 failed AI runs</text>
+  <text x="664" y="225" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">SHA-256 identical bytes, CRLF &amp; BOM preserved</text>
+</svg>
