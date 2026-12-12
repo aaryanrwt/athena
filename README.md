@@ -66,10 +66,14 @@ Everything runs on your machine. There are no cloud uploads and no vector databa
 
 ## Demo
 
-<video src="assets/athena-cli-demo.mp4" controls muted playsinline width="100%"></video>
+<p align="center">
+  <a href="https://github.com/aaryanrwt/athena/blob/main/assets/athena-cli-demo.mp4">
+    <img src="assets/athena-cli-demo-poster.png" alt="Watch Athena CLI 50-second live demo video" width="100%" />
+  </a>
+</p>
 
 <p align="center">
-  <sub>50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed (<a href="assets/athena-cli-demo.mp4">direct MP4</a>).</sub>
+  <sub>Click to watch the 50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed (<a href="https://github.com/aaryanrwt/athena/blob/main/assets/athena-cli-demo.mp4">watch MP4</a>).</sub>
 </p>
 
 ## Installation
