@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="316" viewBox="0 0 960 316" role="img" aria-label="Athena AI-Assisted Repair Benchmarks: 50 Unfiltered Python Commits (nemotron-3-ultra-550b 6.0% Pass@1 / 8.0% Pass@3, qwen3:8b 4.0% Pass@1 / 8.0% Pass@3, 46/46 rollback, 0 false greens) and 12 Curated Multi-Language Commits (nemotron-3-ultra-550b 50.0%, laguna-xs-2.1 16.7%/33.3%, qwen2.5-coder:7b 16.7%)">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="316" viewBox="0 0 960 316" role="img" aria-label="Athena AI-Assisted Repair Benchmarks: 50 Unfiltered Python Commits and 12 Curated Multi-Language Commits">
   <defs>
     <filter id="aiShadow" x="-4%" y="-8%" width="108%" height="122%">
       <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.10"/>
@@ -8,8 +8,8 @@
       <stop offset="100%" stop-color="#84CC16"/>
     </linearGradient>
     <linearGradient id="accentQwen" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#615CED"/>
-      <stop offset="100%" stop-color="#A78BFA"/>
+      <stop offset="0%" stop-color="#082DFF"/>
+      <stop offset="100%" stop-color="#615CED"/>
     </linearGradient>
     <linearGradient id="accentPoolside" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#0284C7"/>
@@ -30,27 +30,19 @@
     </g>
     <rect x="6" y="34" width="466" height="118" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
   </g>
-  <!-- NVIDIA Logo Badge -->
-  <rect x="22" y="52" width="40" height="40" rx="11" fill="#ECFCCB" stroke="#BEF264" stroke-width="1"/>
-  <g transform="translate(30, 60)">
-    <path d="M2 12c2.8-4.2 6.8-6.4 11.4-6.4 3.4 0 6.5 1.3 8.6 3.5-2.1 3.7-5.9 6.3-10.3 6.3-3.5 0-6.2-1.4-7.4-3.4 1.8-2 4.3-3.2 7.1-3.2 2.4 0 4.5.9 6 2.3-1.4 1.6-3.4 2.5-5.7 2.5-1.9 0-3.4-.7-4.3-1.7 1-.9 2.3-1.4 3.9-1.4 1.4 0 2.6.5 3.4 1.2" fill="none" stroke="#4D7C0F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="12" cy="12" r="1.6" fill="#4D7C0F"/>
-  </g>
+  <rect x="22" y="52" width="40" height="40" rx="11" fill="#F7FEE7" stroke="#D9F99D" stroke-width="1"/>
+  <svg x="29" y="59" width="26" height="26" viewBox="0 0 24 24"><path d="M10.212 8.976V7.62c.127-.01.256-.017.388-.021 3.596-.117 5.957 3.184 5.957 3.184s-2.548 3.647-5.282 3.647a3.227 3.227 0 01-1.063-.175v-4.109c1.4.174 1.681.812 2.523 2.258l1.873-1.627a4.905 4.905 0 00-3.67-1.846 6.594 6.594 0 00-.729.044m0-4.476v2.025c.13-.01.259-.019.388-.024 5.002-.174 8.261 4.226 8.261 4.226s-3.743 4.69-7.643 4.69c-.338 0-.675-.031-1.007-.092v1.25c.278.038.558.057.838.057 3.629 0 6.253-1.91 8.794-4.169.421.347 2.146 1.193 2.501 1.564-2.416 2.083-8.048 3.763-11.24 3.763-.308 0-.603-.02-.894-.048V19.5H24v-15H10.21zm0 9.756v1.068c-3.356-.616-4.287-4.21-4.287-4.21a7.173 7.173 0 014.287-2.138v1.172h-.005a3.182 3.182 0 00-2.502 1.178s.615 2.276 2.507 2.931m-5.961-3.3c1.436-1.935 3.604-3.148 5.961-3.336V6.523C5.81 6.887 2 10.723 2 10.723s2.158 6.427 8.21 7.015v-1.166C5.77 16 4.25 10.958 4.25 10.958h-.002z" fill="#74B71B" fill-rule="nonzero"></path></svg>
   <text x="74" y="65" fill="#4D7C0F" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">NVIDIA · HOSTED</text>
   <text x="74" y="86" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15.5" font-weight="700">nemotron-3-ultra-550b</text>
-  <!-- Metric Pills -->
   <rect x="22" y="106" width="102" height="32" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="32" y="119" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">PASS@1</text>
   <text x="32" y="133" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">6.0%</text>
-
   <rect x="132" y="106" width="102" height="32" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="142" y="119" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">PASS@3</text>
   <text x="142" y="133" fill="#4D7C0F" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">8.0%</text>
-
   <rect x="242" y="106" width="114" height="32" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="252" y="119" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">ROLLBACK</text>
   <text x="252" y="133" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">46 / 46</text>
-
   <rect x="364" y="106" width="92" height="32" rx="9" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
   <text x="374" y="119" fill="#15803D" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">FALSE GREEN</text>
   <text x="374" y="133" fill="#15803D" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">0</text>
@@ -64,27 +56,19 @@
     </g>
     <rect x="488" y="34" width="466" height="118" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
   </g>
-  <!-- Qwen Logo Badge -->
-  <rect x="504" y="52" width="40" height="40" rx="11" fill="#F3E8FF" stroke="#DDD6FE" stroke-width="1"/>
-  <g transform="translate(512, 60)">
-    <polygon points="12,2 20.5,7 20.5,17 12,22 3.5,17 3.5,7" fill="none" stroke="#615CED" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M12 6.5L13.8 10.2L17.5 12L13.8 13.8L12 17.5L10.2 13.8L6.5 12L10.2 10.2Z" fill="#615CED"/>
-  </g>
-  <text x="556" y="65" fill="#615CED" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">QWEN · LOCAL (OLLAMA)</text>
+  <rect x="504" y="52" width="40" height="40" rx="11" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <svg x="512" y="60" width="24" height="24" viewBox="0 0 24 24"><path d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z" fill="#082dff"></path></svg>
+  <text x="556" y="65" fill="#4338CA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">QWEN · LOCAL (OLLAMA)</text>
   <text x="556" y="86" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15.5" font-weight="700">qwen3:8b</text>
-  <!-- Metric Pills -->
   <rect x="504" y="106" width="102" height="32" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="514" y="119" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">PASS@1</text>
   <text x="514" y="133" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">4.0%</text>
-
   <rect x="614" y="106" width="102" height="32" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="624" y="119" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">PASS@3</text>
-  <text x="624" y="133" fill="#615CED" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">8.0%</text>
-
+  <text x="624" y="133" fill="#4338CA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">8.0%</text>
   <rect x="724" y="106" width="114" height="32" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="734" y="119" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">ROLLBACK</text>
   <text x="734" y="133" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">46 / 46</text>
-
   <rect x="846" y="106" width="92" height="32" rx="9" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
   <text x="856" y="119" fill="#15803D" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9" font-weight="700">FALSE GREEN</text>
   <text x="856" y="133" fill="#15803D" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="800">0</text>
@@ -102,19 +86,14 @@
     </g>
     <rect x="6" y="198" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
   </g>
-  <rect x="20" y="214" width="36" height="36" rx="10" fill="#ECFCCB" stroke="#BEF264" stroke-width="1"/>
-  <g transform="translate(26, 220)">
-    <path d="M2 12c2.8-4.2 6.8-6.4 11.4-6.4 3.4 0 6.5 1.3 8.6 3.5-2.1 3.7-5.9 6.3-10.3 6.3-3.5 0-6.2-1.4-7.4-3.4 1.8-2 4.3-3.2 7.1-3.2 2.4 0 4.5.9 6 2.3-1.4 1.6-3.4 2.5-5.7 2.5-1.9 0-3.4-.7-4.3-1.7 1-.9 2.3-1.4 3.9-1.4 1.4 0 2.6.5 3.4 1.2" fill="none" stroke="#4D7C0F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="12" cy="12" r="1.6" fill="#4D7C0F"/>
-  </g>
+  <rect x="20" y="214" width="36" height="36" rx="10" fill="#F7FEE7" stroke="#D9F99D" stroke-width="1"/>
+  <svg x="26" y="220" width="24" height="24" viewBox="0 0 24 24"><path d="M10.212 8.976V7.62c.127-.01.256-.017.388-.021 3.596-.117 5.957 3.184 5.957 3.184s-2.548 3.647-5.282 3.647a3.227 3.227 0 01-1.063-.175v-4.109c1.4.174 1.681.812 2.523 2.258l1.873-1.627a4.905 4.905 0 00-3.67-1.846 6.594 6.594 0 00-.729.044m0-4.476v2.025c.13-.01.259-.019.388-.024 5.002-.174 8.261 4.226 8.261 4.226s-3.743 4.69-7.643 4.69c-.338 0-.675-.031-1.007-.092v1.25c.278.038.558.057.838.057 3.629 0 6.253-1.91 8.794-4.169.421.347 2.146 1.193 2.501 1.564-2.416 2.083-8.048 3.763-11.24 3.763-.308 0-.603-.02-.894-.048V19.5H24v-15H10.21zm0 9.756v1.068c-3.356-.616-4.287-4.21-4.287-4.21a7.173 7.173 0 014.287-2.138v1.172h-.005a3.182 3.182 0 00-2.502 1.178s.615 2.276 2.507 2.931m-5.961-3.3c1.436-1.935 3.604-3.148 5.961-3.336V6.523C5.81 6.887 2 10.723 2 10.723s2.158 6.427 8.21 7.015v-1.166C5.77 16 4.25 10.958 4.25 10.958h-.002z" fill="#74B71B" fill-rule="nonzero"></path></svg>
   <text x="66" y="226" fill="#4D7C0F" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.7">NVIDIA · HOSTED</text>
   <text x="66" y="244" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">nemotron-3-ultra-550b</text>
-  <!-- Progress Bars -->
   <text x="20" y="272" fill="#475569" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700">Pass@1</text>
   <rect x="74" y="263" width="176" height="9" rx="4.5" fill="#F1F5F9"/>
   <rect x="74" y="263" width="88" height="9" rx="4.5" fill="#65A30D"/>
   <text x="296" y="272" text-anchor="end" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800">50.0%</text>
-
   <text x="20" y="294" fill="#475569" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700">Pass@3</text>
   <rect x="74" y="285" width="176" height="9" rx="4.5" fill="#F1F5F9"/>
   <rect x="74" y="285" width="88" height="9" rx="4.5" fill="#84CC16"/>
@@ -129,19 +108,14 @@
     </g>
     <rect x="327" y="198" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
   </g>
-  <rect x="341" y="214" width="36" height="36" rx="10" fill="#E0F2FE" stroke="#BAE6FD" stroke-width="1"/>
-  <g transform="translate(347, 220)">
-    <path d="M3 10.5c2-2 4.5-2 6.5 0s4.5 2 6.5 0 4-2 5-1" fill="none" stroke="#0284C7" stroke-width="2" stroke-linecap="round"/>
-    <path d="M3 15.5c2-2 4.5-2 6.5 0s4.5 2 6.5 0 4-2 5-1" fill="none" stroke="#0284C7" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="16.5" cy="6.5" r="2.2" fill="#0284C7"/>
-  </g>
+  <rect x="341" y="214" width="36" height="36" rx="10" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="1"/>
+  <svg x="347" y="220" width="24" height="24" viewBox="0 0 24 24"><g clip-path="url(#ps1_lobe-icons-poolside-0-_R_0_)"><mask height="24" id="ps1_lobe-icons-poolside-4-_R_0_" maskUnits="userSpaceOnUse" style="mask-type:alpha" width="24" x="0" y="0"><path d="M24 0H0v24h24V0z" fill="url(#ps1_lobe-icons-poolside-1-_R_0_)"></path><path d="M24 0H0v24h24V0z" fill="url(#ps1_lobe-icons-poolside-2-_R_0_)"></path><path d="M24 0H0v24h24V0z" fill="url(#ps1_lobe-icons-poolside-3-_R_0_)"></path></mask><g mask="url(#ps1_lobe-icons-poolside-4-_R_0_)"><path d="M6.742 22.786a11.93 11.93 0 01-5.232-4.963 11.98 11.98 0 01-1.463-6.886.975.975 0 011.943.173c-.178 2.005.246 4 1.226 5.769a9.968 9.968 0 003.526 3.685l4.586-9.405c-1.795-.598-3.29-.338-3.425-.312l-.058.012a.972.972 0 01-1.054-.576c-.24-.448-.96-1.544-1.834-1.97-.873-.426-2.218-.289-2.651-.195a.977.977 0 01-1.087-1.38C4.117.792 11.315-1.686 17.262 1.215c5.946 2.9 8.422 10.093 5.529 16.038l-.01.02c-2.903 5.94-10.095 8.414-16.039 5.514zm6.338-10.773l-4.586 9.405c4.629 1.73 9.896-.192 12.304-4.558-.338-.524-.932-1.275-1.62-1.61-.888-.434-2.19-.292-2.637-.198a.989.989 0 01-.616-.055.984.984 0 01-.49-.473c-.028-.058-.739-1.438-2.355-2.51zM5.81 6.56c.747.365 1.356.944 1.81 1.49 1.406-2.15 3.314-3.774 4.787-4.82a20.81 20.81 0 011.66-1.067A10.078 10.078 0 003.882 6.077c.617.042 1.297.174 1.929.482zm12.671-2.243c.09.624.152 1.294.182 1.965.083 1.801-.021 4.296-.844 6.722.686.018 1.484.14 2.214.495.652.318 1.198.8 1.628 1.28a10.082 10.082 0 00-3.18-10.462zm-5.394 5.46a9.522 9.522 0 012.984 2.287c1.075-3.493.606-7.402.215-8.85-1.381.584-4.75 2.62-6.84 5.618a9.515 9.515 0 013.64.944z" fill="#4137FF"></path></g></g><defs><linearGradient gradientUnits="userSpaceOnUse" id="ps1_lobe-icons-poolside-1-_R_0_" x1="6.75" x2="5.625" y1="20.55" y2="20.55"><stop></stop><stop offset="1" stop-opacity="0"></stop></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="ps1_lobe-icons-poolside-2-_R_0_" x1="6.825" x2="7.2" y1="11.85" y2="11.137"><stop stop-opacity="0"></stop><stop offset="1"></stop></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="ps1_lobe-icons-poolside-3-_R_0_" x1=".975" x2=".975" y1="20.512" y2="10.912"><stop></stop><stop offset=".105" stop-opacity=".9"></stop><stop offset=".904" stop-opacity=".04"></stop><stop offset="1" stop-opacity="0"></stop></linearGradient><clipPath id="ps1_lobe-icons-poolside-0-_R_0_"><path d="M0 0h24v24H0z" fill="#fff"></path></clipPath></defs></svg>
   <text x="387" y="226" fill="#0284C7" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.7">POOLSIDE · HOSTED</text>
   <text x="387" y="244" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">laguna-xs-2.1</text>
   <text x="341" y="272" fill="#475569" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700">Pass@1</text>
   <rect x="395" y="263" width="176" height="9" rx="4.5" fill="#F1F5F9"/>
   <rect x="395" y="263" width="29" height="9" rx="4.5" fill="#0284C7"/>
   <text x="617" y="272" text-anchor="end" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800">16.7%</text>
-
   <text x="341" y="294" fill="#475569" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700">Pass@3</text>
   <rect x="395" y="285" width="176" height="9" rx="4.5" fill="#F1F5F9"/>
   <rect x="395" y="285" width="59" height="9" rx="4.5" fill="#38BDF8"/>
@@ -156,20 +130,16 @@
     </g>
     <rect x="648" y="198" width="306" height="110" rx="16" fill="none" stroke="#E2E8F0" stroke-width="1"/>
   </g>
-  <rect x="662" y="214" width="36" height="36" rx="10" fill="#F3E8FF" stroke="#DDD6FE" stroke-width="1"/>
-  <g transform="translate(668, 220)">
-    <polygon points="12,2 20.5,7 20.5,17 12,22 3.5,17 3.5,7" fill="none" stroke="#615CED" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M12 6.5L13.8 10.2L17.5 12L13.8 13.8L12 17.5L10.2 13.8L6.5 12L10.2 10.2Z" fill="#615CED"/>
-  </g>
-  <text x="708" y="226" fill="#615CED" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.7">QWEN · LOCAL (OLLAMA)</text>
+  <rect x="662" y="214" width="36" height="36" rx="10" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <svg x="668" y="220" width="24" height="24" viewBox="0 0 24 24"><path d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z" fill="#082dff"></path></svg>
+  <text x="708" y="226" fill="#4338CA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.7">QWEN · LOCAL (OLLAMA)</text>
   <text x="708" y="244" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">qwen2.5-coder:7b</text>
   <text x="662" y="272" fill="#475569" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700">Pass@1</text>
   <rect x="716" y="263" width="176" height="9" rx="4.5" fill="#F1F5F9"/>
-  <rect x="716" y="263" width="29" height="9" rx="4.5" fill="#615CED"/>
+  <rect x="716" y="263" width="29" height="9" rx="4.5" fill="#4338CA"/>
   <text x="938" y="272" text-anchor="end" fill="#0F172A" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800">16.7%</text>
-
   <text x="662" y="294" fill="#475569" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700">Pass@3</text>
   <rect x="716" y="285" width="176" height="9" rx="4.5" fill="#F1F5F9"/>
-  <rect x="716" y="285" width="29" height="9" rx="4.5" fill="#A78BFA"/>
-  <text x="938" y="294" text-anchor="end" fill="#615CED" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800">16.7%</text>
+  <rect x="716" y="285" width="29" height="9" rx="4.5" fill="#615CED"/>
+  <text x="938" y="294" text-anchor="end" fill="#4338CA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800">16.7%</text>
 </svg>
