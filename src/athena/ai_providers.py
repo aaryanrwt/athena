@@ -299,6 +299,7 @@ def resolve_ai_provider(
     requested: str = "auto",
     *,
     ollama_url: str = DEFAULT_OLLAMA_BASE_URL,
+    base_url: str | None = None,
 ) -> AIProviderStatus:
     """Validate and resolve a requested AI provider name (supporting 'auto' fallback)."""
     clean = (requested or "auto").strip().lower()
@@ -316,6 +317,18 @@ def resolve_ai_provider(
         return statuses["handoff"]
 
     chosen = statuses[clean]
+    if clean == "openai-compat" and not chosen.available and (base_url or "").strip():
+        parsed = urlparse((base_url or "").strip())
+        host = (parsed.hostname or "").lower()
+        is_loopback = host in ("127.0.0.1", "localhost", "::1")
+        if is_loopback or bool(os.environ.get("ATHENA_AI_API_KEY") or os.environ.get("OPENAI_API_KEY")):
+            return AIProviderStatus(
+                provider="openai-compat",
+                available=True,
+                transport="http_remote" if not is_loopback else "http_local",
+                detail=f"Configured for host {parsed.netloc or base_url}" + (" (local loopback, no API key required)" if is_loopback else ""),
+                default_model=os.environ.get("ATHENA_AI_MODEL", "").strip() or None,
+            )
     if not chosen.available and clean != "handoff":
         raise AthenaValidationError(
             "AI_PROVIDER_UNAVAILABLE",
@@ -1512,6 +1525,7 @@ def invoke_ai_provider_for_task(
     resolved = resolve_ai_provider(
         provider,
         ollama_url=base_url or DEFAULT_OLLAMA_BASE_URL,
+        base_url=base_url,
     )
     if resolved.provider == "handoff":
         return AIProviderPatchResult(

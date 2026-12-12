@@ -28,6 +28,11 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - Enforced true zero-write `--read-only` mode (`ATHENA_READ_ONLY=1`), preventing `.athena/` graph caches, token ledger writes, and disk evidence persistence inside target directories.
   - Added safe deterministic mechanical rewriting for Python positional-to-keyword-only parameter migrations (e.g., `calculate_tax(total, 0.2)` -> `calculate_tax(total, rate=0.2)`).
   - Added `render_fix_plan_diff()` to merge multiple non-overlapping edits per file into one unified diff and explicitly label `review_required` `TODO_VALUE` placeholder drafts as `# [REVIEW REQUIRED - NOT APPLIED: ...]`.
+- **Cross-File Move Detection, Project Venv Auto-Detection & Test Selector Precision (`src/athena/ast_analyzer.py`, `src/athena/verify_fix.py`, `src/athena/test_selector.py`, `src/athena/ai_providers.py`)**:
+  - Added cross-file symbol move detection in `run_structural_code_analysis()`: when a symbol is removed from `old_file` and added in `new_file` in the same diff, callers already importing `new_file` are excluded from broken caller counts (eliminating false-red `verify-fix` verdicts on moved code while still catching stale callers importing `old_file`).
+  - Added `_resolve_repo_python()` in `verify_fix.py` to prefer `ATHENA_TARGET_PYTHON` or a project-local `.venv`/`venv` interpreter over Athena's own `sys.executable`, and tail-weighted failed command excerpts (`head_ratio=0.30`) so pytest failure summaries stay visible on large tracebacks.
+  - Filtered ubiquitous-identifier-only noise (`>35%` test document frequency) out of `predict_affected_tests`.
+  - Enabled keyless loopback `openai-compat` endpoints (`127.0.0.1`, `localhost`, `::1`) without requiring a dummy API key.
 
 ## 1.4.0
 

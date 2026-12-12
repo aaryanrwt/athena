@@ -3498,6 +3498,67 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
         if sym_k not in caller_impacts or len(clist) > len(caller_impacts[sym_k]):
             caller_impacts[sym_k] = clist
 
+    # Detect cross-file symbol moves within the same diff (symbol removed from old_file and added in new_file)
+    added_destinations_by_symbol: dict[tuple[str, str], list[str]] = {}
+    for sc_add in symbol_changes:
+        if sc_add.change_kind == "added":
+            added_destinations_by_symbol.setdefault((sc_add.symbol_name, sc_add.symbol_kind), []).append(sc_add.file_path)
+
+    _caller_text_cache: dict[str, str] = {}
+
+    def _module_dotted_tokens(rel_fp: str) -> list[str]:
+        p = Path(rel_fp.replace("\\", "/"))
+        parts = [pt for pt in p.with_suffix("").parts if pt and pt not in ("src", "lib", "__init__")]
+        if not parts:
+            return []
+        toks: list[str] = [".".join(parts)]
+        if len(parts) >= 2:
+            toks.append(".".join(parts[-2:]))
+            toks.append(".".join(parts[:-1]))
+        return [t for t in dict.fromkeys(toks) if len(t) >= 3]
+
+    def _read_caller_text(rel_fp: str) -> str:
+        if rel_fp in _caller_text_cache:
+            return _caller_text_cache[rel_fp]
+        raw = extraction.target_blobs.get(rel_fp)
+        if raw is not None:
+            txt = decode_bytes_safely(raw)
+        else:
+            disk_p = extraction.repo_path / rel_fp
+            try:
+                txt = decode_bytes_safely(disk_p.read_bytes()) if disk_p.is_file() else ""
+            except OSError:
+                txt = ""
+        _caller_text_cache[rel_fp] = txt
+        return txt
+
+    def _caller_already_migrated(caller_fp: str, old_fp: str, new_fps: list[str]) -> bool:
+        norm_caller = caller_fp.replace("\\", "/")
+        norm_new = {nf.replace("\\", "/") for nf in new_fps}
+        if norm_caller in norm_new:
+            return True
+        txt = _read_caller_text(caller_fp)
+        if not txt:
+            return False
+        old_toks = _module_dotted_tokens(old_fp)
+        new_toks = [t for nf in new_fps for t in _module_dotted_tokens(nf)]
+        # Extract import lines only for fast, accurate path matching
+        import_block = "\n".join(
+            ln for ln in txt.splitlines()[:120]
+            if ln.lstrip().startswith(("import ", "from "))
+        )
+        # If caller explicitly imports from the old module path (not shared with new path), it is still broken
+        old_only = [t for t in old_toks if t not in new_toks]
+        if any(t in import_block for t in old_only):
+            return False
+        # If caller imports from the new module path, or lives in the same package dir as the new file, it is migrated
+        if any(t in import_block for t in new_toks):
+            return True
+        caller_parent = Path(norm_caller).parent.as_posix()
+        if any(Path(nf).parent.as_posix() == caller_parent for nf in norm_new):
+            return True
+        return False
+
     # Assemble deterministic PotentialBreakingChangeFinding objects (requires human review!)
     breaking_findings: list[PotentialBreakingChangeFinding] = []
     b_idx = 1
@@ -3507,8 +3568,23 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
         fid = f"brk_{b_idx:03d}"
         b_idx += 1
         comp_key = (sc.file_path, sc.symbol_name)
-        callers = caller_impacts_by_key.get(comp_key, [])
+        callers = list(caller_impacts_by_key.get(comp_key, []))
         total_matched = caller_totals_by_key.get(comp_key, len(callers))
+
+        moved_to_files: list[str] = []
+        if sc.change_kind == "removed":
+            moved_to_files = [
+                fp for fp in added_destinations_by_symbol.get((sc.symbol_name, sc.symbol_kind), [])
+                if fp != sc.file_path
+            ]
+            if moved_to_files and callers:
+                unmigrated = [
+                    c for c in callers
+                    if not _caller_already_migrated(c.caller_file, sc.file_path, moved_to_files)
+                ]
+                callers = unmigrated
+                total_matched = len(unmigrated)
+
         related_drift = [d for d in doc_drift_items if d.referenced_symbol == sc.symbol_name]
         related_dynamic = [
             d
@@ -3520,6 +3596,11 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
             f"In '{sc.file_path}', symbol '{sc.symbol_name}' ({sc.symbol_kind}) underwent '{sc.change_kind}'.",
             sc.details,
         ]
+        if moved_to_files:
+            observed_facts.append(
+                f"Symbol '{sc.symbol_name}' appears to have moved from '{sc.file_path}' to '{moved_to_files[0]}' in this diff "
+                f"(callers already importing '{moved_to_files[0]}' are excluded from broken caller counts)."
+            )
         if sc.old_signature:
             observed_facts.append(f"Base signature: `{sc.old_signature}`")
         if sc.new_signature:

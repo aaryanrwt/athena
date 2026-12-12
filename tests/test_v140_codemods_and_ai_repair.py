@@ -2085,3 +2085,143 @@ def test_render_fix_plan_diff_merges_per_file_hunks_and_labels_todo_placeholders
     # Review-required TODO_VALUE draft is explicitly labeled as not applied
     assert "# [REVIEW REQUIRED - NOT APPLIED: contains placeholder(s) like TODO_VALUE" in rendered
     assert "sender=TODO_VALUE" in rendered
+
+
+def test_cross_file_symbol_move_excludes_migrated_callers_and_avoids_false_red(tmp_path: Path) -> None:
+    repo = tmp_path / "move_repo"
+    _init_repo(repo)
+    (repo / "library" / "decision_model").mkdir(parents=True)
+    (repo / "library" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "library" / "decision_model" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "library" / "decision_model" / "model.py").write_text(
+        "class NoulAnswer:\n"
+        "    def __init__(self, ok: bool) -> None:\n"
+        "        self.ok = ok\n",
+        encoding="utf-8",
+    )
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_decisions.py").write_text(
+        "from library.decision_model.model import NoulAnswer\n\n"
+        "def test_answer():\n"
+        "    assert NoulAnswer(True).ok is True\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    # Move NoulAnswer from library/decision_model/model.py -> decisions/model.py and update caller
+    (repo / "decisions").mkdir()
+    (repo / "decisions" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "decisions" / "model.py").write_text(
+        "class NoulAnswer:\n"
+        "    def __init__(self, ok: bool) -> None:\n"
+        "        self.ok = ok\n",
+        encoding="utf-8",
+    )
+    (repo / "library" / "decision_model" / "model.py").write_text("# moved to decisions.model\n", encoding="utf-8")
+    (repo / "tests" / "test_decisions.py").write_text(
+        "from decisions.model import NoulAnswer\n\n"
+        "def test_answer():\n"
+        "    assert NoulAnswer(True).ok is True\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "refactor: move NoulAnswer to decisions.model")
+
+    vf = verify_fix_state(repo, base_ref="v1", target_ref="HEAD", run_typecheck=True, run_tests=True)
+    assert vf.status == "ok"
+    assert vf.remaining_broken_callers_count == 0
+    assert vf.verified_ok is True
+    assert vf.verification_status == "verified_pass"
+
+    # Now add a stale caller still importing the OLD path -> must still be flagged as broken!
+    (repo / "stale_caller.py").write_text(
+        "from library.decision_model.model import NoulAnswer\n"
+        "x = NoulAnswer(True)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "stale_caller.py")
+    ext_stale = extract_revision_range_data(repo, base_ref="v1", target_ref="WORKING_TREE")
+    struct_stale = run_structural_code_analysis(ext_stale)
+    moved_f = [f for f in struct_stale.deterministic_breaking_findings if f.affected_symbol == "NoulAnswer"]
+    assert moved_f and any("moved from" in fact for fact in moved_f[0].observed_facts)
+    assert any(c.caller_file == "stale_caller.py" for c in moved_f[0].affected_callers)
+    assert not any(c.caller_file == "tests/test_decisions.py" for c in moved_f[0].affected_callers)
+
+
+def test_resolve_repo_python_prefers_project_venv_and_env_override(tmp_path: Path, monkeypatch) -> None:
+    from athena.verify_fix import _resolve_repo_python
+
+    repo = tmp_path / "venv_proj"
+    repo.mkdir()
+    fake_venv_py = repo / ".venv" / ("Scripts" if sys.platform == "win32" else "bin") / ("python.exe" if sys.platform == "win32" else "python")
+    fake_venv_py.parent.mkdir(parents=True)
+    fake_venv_py.write_text("", encoding="utf-8")
+
+    monkeypatch.delenv("ATHENA_TARGET_PYTHON", raising=False)
+    assert Path(_resolve_repo_python(repo)) == fake_venv_py
+
+    custom_py = tmp_path / "custom_python.exe"
+    custom_py.write_text("", encoding="utf-8")
+    monkeypatch.setenv("ATHENA_TARGET_PYTHON", str(custom_py))
+    assert Path(_resolve_repo_python(repo)) == custom_py
+
+
+def test_openai_compat_loopback_allows_keyless_local_server(monkeypatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ATHENA_AI_API_KEY", raising=False)
+    monkeypatch.delenv("ATHENA_AI_BASE_URL", raising=False)
+
+    st = resolve_ai_provider("openai-compat", base_url="http://127.0.0.1:8080/v1")
+    assert st.provider == "openai-compat"
+    assert st.available is True
+    assert st.transport == "http_local"
+
+    with pytest.raises(AthenaValidationError) as exc_info:
+        resolve_ai_provider("openai-compat", base_url="https://remote.example.com/v1")
+    assert exc_info.value.code == "AI_PROVIDER_UNAVAILABLE"
+
+
+def test_test_selector_filters_ubiquitous_ident_noise(tmp_path: Path) -> None:
+    from athena.test_selector import predict_affected_tests
+
+    repo = tmp_path / "noise_filter"
+    _init_repo(repo)
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    (repo / "src" / "billing.py").write_text(
+        "def calculate_invoice(config: dict, amount: int) -> int:\n"
+        "    return amount + int(config.get('fee', 0))\n",
+        encoding="utf-8",
+    )
+    (repo / "tests" / "test_billing.py").write_text(
+        "from src.billing import calculate_invoice\n"
+        "def test_inv():\n"
+        "    assert calculate_invoice({'fee': 1}, 5) == 6\n",
+        encoding="utf-8",
+    )
+    # 20 unrelated test files that only mention a ubiquitous identifier `config`
+    for i in range(20):
+        (repo / "tests" / f"test_unrelated_{i:02d}.py").write_text(
+            f"def test_other_{i}():\n"
+            f"    config = {{'k': {i}}}\n"
+            f"    assert config['k'] == {i}\n",
+            encoding="utf-8",
+        )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "src" / "billing.py").write_text(
+        "def calculate_invoice(config: dict, amount: int, tax: int = 0) -> int:\n"
+        "    return amount + tax + int(config.get('fee', 0))\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 update calculate_invoice")
+
+    res = predict_affected_tests(repo, base_ref="v1", target_ref="HEAD")
+    selected_paths = [x["test_file"] for x in res["selected_tests"]]
+    assert "tests/test_billing.py" in selected_paths
+    assert len(selected_paths) < 5, f"Expected ubiquitous-ident noise filtered out, got {len(selected_paths)} tests"

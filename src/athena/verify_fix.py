@@ -335,13 +335,36 @@ def _has_working_scalac(scalac_bin: str | None) -> bool:
     return ok
 
 
+def _resolve_repo_python(repo_root: Path | None = None) -> str:
+    """Prefer ATHENA_TARGET_PYTHON or a project-local .venv/venv interpreter over Athena's own sys.executable."""
+    override = os.environ.get("ATHENA_TARGET_PYTHON", "").strip()
+    if override:
+        cand = Path(override).expanduser()
+        if cand.is_file():
+            return str(cand)
+    if repo_root is not None:
+        rel_cands = (
+            (".venv", "Scripts", "python.exe"),
+            ("venv", "Scripts", "python.exe"),
+            (".venv", "bin", "python"),
+            ("venv", "bin", "python"),
+            (".venv", "bin", "python3"),
+            ("venv", "bin", "python3"),
+        )
+        for parts in rel_cands:
+            cand = repo_root.joinpath(*parts)
+            if cand.is_file() and is_safe_repo_file(repo_root, cand):
+                return str(cand)
+    return sys.executable
+
+
 def detect_available_toolchains(repo_root: str | Path | None = None) -> dict[str, Any]:
     """Detect installed compilers, typecheckers, test runners, and active project manifests."""
     root_path = _coerce_repo_root(repo_root)
     dotnet_bin = _which_cmd("dotnet.exe", "dotnet")
     scalac_bin = _which_cmd("scalac.bat", "scalac.cmd", "scalac")
     binaries: dict[str, str | None] = {
-        "python": sys.executable,
+        "python": _resolve_repo_python(root_path),
         "mypy": _which_cmd("mypy.exe", "mypy"),
         "pyright": _which_cmd("pyright.cmd", "pyright"),
         "go": _which_cmd("go.exe", "go"),
@@ -443,7 +466,8 @@ def _build_verification_specs(
 
     if run_typecheck:
         if py_files:
-            specs.append({"phase": "typecheck", "tool": "python:py_compile", "cmd": [sys.executable, "-m", "py_compile", *py_files], "stop_group": None})
+            py_exe = _resolve_repo_python(repo_root)
+            specs.append({"phase": "typecheck", "tool": "python:py_compile", "cmd": [py_exe, "-m", "py_compile", *py_files], "stop_group": None})
             has_mypy, has_pyright = _python_typecheck_configured(repo_root)
             if has_mypy:
                 mypy_bin = _which_cmd("mypy.exe", "mypy")
@@ -616,10 +640,11 @@ def _build_verification_specs(
                 py_path_entries.insert(0, str(repo_root / "src"))
             if os.environ.get("PYTHONPATH"):
                 py_path_entries.append(os.environ["PYTHONPATH"])
+            py_exe = _resolve_repo_python(repo_root)
             specs.append({
                 "phase": "test",
                 "tool": "pytest",
-                "cmd": [sys.executable, "-m", "pytest", "-q", "--no-header", "-W", "default::pytest.PytestDeprecationWarning", *py_tests],
+                "cmd": [py_exe, "-m", "pytest", "-q", "--no-header", "-W", "default::pytest.PytestDeprecationWarning", *py_tests],
                 "extra_env": {"PYTHONPATH": os.pathsep.join(py_path_entries), "PYTHONDONTWRITEBYTECODE": "1"},
                 "stop_group": None,
             })
@@ -892,7 +917,11 @@ def _exec_check_cmd(
                 if proc.returncode != 0
                 else []
             )
-            excerpt, was_trunc, _ = truncate_head_tail(redacted, max_chars=2500)
+            excerpt, was_trunc, _ = truncate_head_tail(
+                redacted,
+                max_chars=2500,
+                head_ratio=0.30 if proc.returncode != 0 else 0.65,
+            )
             return CommandCheckResult(
                 tool=tool_name,
                 status="passed" if proc.returncode == 0 else "failed",
@@ -965,7 +994,11 @@ def _exec_check_cmd(
             if child.returncode != 0
             else []
         )
-        excerpt, was_trunc, _ = truncate_head_tail(redacted, max_chars=2500)
+        excerpt, was_trunc, _ = truncate_head_tail(
+            redacted,
+            max_chars=2500,
+            head_ratio=0.30 if child.returncode != 0 else 0.65,
+        )
         return CommandCheckResult(
             tool=tool_name,
             status="passed" if child.returncode == 0 else "failed",
@@ -1361,6 +1394,7 @@ def run_closed_loop_repair(
         resolved_prov = resolve_ai_provider(
             clean_provider,
             ollama_url=base_url or DEFAULT_OLLAMA_BASE_URL,
+            base_url=base_url,
         )
         initial_extraction = extract_revision_range_data(
             repo_path_input=repo_root,

@@ -588,8 +588,24 @@ def predict_affected_tests(
             }
         )
 
+    ubiquitous_df_cutoff = max(15, int(len(test_files) * 0.35))
     scored: list[tuple[float, str, dict[str, Any]]] = []
     for c in raw_candidates:
+        has_strong_signal = bool(
+            c["is_mod"]
+            or c["is_same_dir_sibling"]
+            or c["filename_stem_hits"]
+            or c["caller_fn_hits"]
+            or c["context_fn_hits"]
+            or c["matched_stems"]
+            or c["matched_caller_stems"]
+            or c["matched_syms"]
+        )
+        if not has_strong_signal:
+            # Drop noise files matched solely by ubiquitous identifiers appearing across >35% of tests
+            specific_idents = [t for t in c["matched_idents"] if token_df[t] <= ubiquitous_df_cutoff]
+            if not specific_idents:
+                continue
         score = 0.0
         if c["is_mod"]:
             score += 1000.0
