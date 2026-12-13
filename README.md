@@ -230,9 +230,14 @@ Docker, pre-commit hooks, optional Rust acceleration, and provider configuration
 
 **Deterministic core (measured on real open-source commit history)**
 
-<p align="center">
-  <img src="assets/benchmarks-core.svg" alt="Athena Deterministic Core Benchmarks: 120 Big-Tech Commits Audited, 74 Multi-Language Replay Commits, 19 of 19 Ground-Truth Scenarios Passed, 0 False Greens, 13 of 14 Live Toolchains Verified, 100% Bit-Exact Rollback" width="100%" />
-</p>
+| Benchmark | Result | What it verifies |
+| :--- | :--- | :--- |
+| **Big-tech audit (v1.4.1)** | **120 commits** | OpenAI, Microsoft, and Anthropic repositories: 0 crashes, 0 false safe edits, 82.5% top-20 recall. |
+| **Multi-language replay** | **74 commits · 14 languages** | 15 open-source repositories audited: 0 false edits across 94 commits, 79.56% max recall. |
+| **Ground-truth suite** | **19 / 19 (100%)** | Precision and recall accuracy suite: every breaking-change and caller scenario passed. |
+| **False green verifications** | **0 false greens** | Strictly fail-closed: missing toolchains and disabled checks never pass. |
+| **Live toolchain checks** | **13 / 14 languages** | Real local compilers and test runners: Python, Go, Rust, TS, JS, C#, Java, C/C++ and more. |
+| **Rollback integrity** | **100% bit-exact** | 18/18 audit runs and 128/128 failed AI runs restored, with SHA-256 identical bytes, CRLF, and BOM preserved. |
 
 Full AI repair model benchmarks (Pass@1 and Pass@3 across 50 unfiltered and 12 curated commits), unfiltered failure analysis, reproduction methodology, and system limitations are documented in [docs/evaluation.md](docs/evaluation.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
