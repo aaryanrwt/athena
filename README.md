@@ -36,6 +36,14 @@
   <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="assets/badges/xerj.svg" height="20" /></a>
 </p>
 
+<p align="center">
+  <a href="#installation"><strong>Install</strong></a> &nbsp;·&nbsp;
+  <a href="#quick-start"><strong>Quick Start</strong></a> &nbsp;·&nbsp;
+  <a href="docs/cli-examples.md"><strong>CLI Reference</strong></a> &nbsp;·&nbsp;
+  <a href="docs/integrations.md"><strong>Integrations</strong></a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
+</p>
+
 ## Demo
 
 <p align="center">
@@ -45,6 +53,21 @@
 <p align="center">
   <sub>50-second live CLI walkthrough: breaking rename detected, fixed deterministically, and verified fail-closed.</sub>
 </p>
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Built for AI Coding Agents](#built-for-ai-coding-agents)
+- [Why Not Just Use Another Tool?](#why-not-just-use-another-tool)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [How It Works](#how-it-works)
+- [CI Integration](#ci-integration)
+- [Benchmarks](#benchmarks)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Star History](#star-history)
+- [License](#license)
 
 ## Overview
 
@@ -107,25 +130,17 @@ On machines with limited GPU memory, keep detection and verification local and u
 
 </details>
 
-## How Athena Differs
+## Why Not Just Use Another Tool?
 
-Tools like **griffe** detect Python API signature breaks, **semantic-release** automates version bumps from commit messages, and **ast-grep** runs structural search-and-replace patterns you write by hand.
-
-**Athena** combines all three stages in one local tool across 14 languages: it automatically traces the caller blast radius of a Git diff, generates safe fixes (or bounded AI repair tasks), and verifies the result against your real compilers and tests with bit-exact rollback if anything fails.
-
-## Table of Contents
-
-- [Demo](#demo)
-- [Built for AI Coding Agents](#built-for-ai-coding-agents)
-- [How Athena Differs](#how-athena-differs)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [How It Works](#how-it-works)
-- [CI Integration](#ci-integration)
-- [Benchmarks](#benchmarks)
-- [Documentation](#documentation)
-- [Star History](#star-history)
-- [License](#license)
+| Why not just... | What it misses | What Athena adds |
+| :--- | :--- | :--- |
+| **Run the full test suite?** | Only catches breaks your tests happen to cover. Untested callers ship broken, and full suites are slow. | Maps every caller statically (tested or not) and runs only the impacted tests. |
+| **Rely on `mypy`, `pyright`, or `tsc`?** | One language at a time. Misses dynamic code and YAML/Jinja references. Does not select tests, fix, or roll back. | Uses your type checker as one verification step inside a 14-language detect, fix, verify loop. |
+| **Use griffe?** | Python only. Diffs public API signatures but does not trace callers inside your repo or repair them. | Traces in-repo callers across 14 languages, then fixes and verifies them. |
+| **Use ast-grep or a codemod?** | You must already know what broke and write the pattern yourself. No verification afterward. | Detects what broke from the Git diff, generates the patch, and verifies it. |
+| **Use my IDE's rename refactor?** | Only works if the rename happens in your editor. No help when a teammate or AI agent already pushed the change. | Audits any diff from any source, in the terminal, in CI, or over MCP. |
+| **Use semantic-release?** | Picks a version from commit messages. Trusts the message and never inspects the code. | `athena semver-check` derives the required bump from the actual AST changes. |
+| **Let my AI agent fix it?** | Agents miss files they never opened and sometimes weaken tests to report success. | Bounded context, AST assertion guards, real compiler and test verification, and bit-exact rollback. |
 
 ## Installation
 
@@ -230,6 +245,14 @@ Full AI repair model benchmarks (Pass@1 and Pass@3 across 50 unfiltered and 12 c
 - [Security Policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 
+## Contributing
+
+Athena is Apache-2.0 and developed in the open. Bug reports, new language fixtures, documentation fixes, and live verification of experimental AI providers are all welcome.
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, test commands, and current system limitations.
+- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- Open an issue with a minimal reproduction, or send a pull request that includes a regression test.
+
 ## Star History
 
 <p align="center">
@@ -238,4 +261,8 @@ Full AI repair model benchmarks (Pass@1 and Pass@3 across 50 unfiltered and 12 c
 
 ## License
 
-Released under the [Apache 2.0 License](LICENSE). Maintained by Aaryan Rawat.
+Released under the [Apache 2.0 License](LICENSE). Maintained by [Aaryan Rawat](https://github.com/aaryanrwt).
+
+<p align="center">
+  <sub>Built with Python, Rust, and Tree-sitter · <a href="#athena">Back to top</a></sub>
+</p>
