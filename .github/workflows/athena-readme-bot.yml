@@ -5,11 +5,10 @@ on:
     types: [started]
   release:
     types: [published, created, edited]
-  push:
+  workflow_run:
+    workflows: ["Athena CI & PR Change-Intelligence Audit"]
     branches: [main]
-    paths-ignore:
-      - "assets/star-history.svg"
-      - "assets/badges/**"
+    types: [completed]
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
