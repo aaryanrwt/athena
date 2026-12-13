@@ -296,7 +296,11 @@ def _get_ts_language(lang_name: str) -> Any | None:
     try:
         import tree_sitter_language_pack as lp
 
-        if _env_truthy("ATHENA_TREESITTER_OFFLINE") and lang_name not in lp.downloaded_languages():
+        if (
+            _env_truthy("ATHENA_TREESITTER_OFFLINE")
+            and hasattr(lp, "downloaded_languages")
+            and lang_name not in lp.downloaded_languages()
+        ):
             return None
         lang_obj = lp.get_language(lang_name)
     except Exception:

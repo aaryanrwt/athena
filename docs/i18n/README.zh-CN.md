@@ -65,7 +65,7 @@ Athena 是一个本地优先的 CLI 工具和 MCP 服务器，用于在破坏性
 
 ## 安装
 
-需要 Python 3.13 或更高版本以及 Git。
+需要 Python 3.9 或更高版本以及 Git。
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

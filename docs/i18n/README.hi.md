@@ -65,7 +65,7 @@ Athena एक लोकल-फर्स्ट CLI और MCP सर्वर ह
 
 ## इंस्टॉलेशन
 
-Python 3.13 या नया संस्करण और Git आवश्यक है।
+Python 3.9 या नया संस्करण और Git आवश्यक है।
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

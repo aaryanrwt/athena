@@ -53,7 +53,7 @@ Tudo roda na sua máquina. Sem uploads para a nuvem e sem bancos vetoriais.
 
 ## Instalação
 
-Requer Python 3.13 ou superior e Git.
+Requer Python 3.9 ou superior e Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

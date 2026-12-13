@@ -65,7 +65,7 @@ Todo se ejecuta en tu máquina. Sin subidas a la nube y sin bases de datos vecto
 
 ## Instalación
 
-Requiere Python 3.13 o superior y Git.
+Requiere Python 3.9 o superior y Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

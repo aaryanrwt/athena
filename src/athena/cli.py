@@ -64,7 +64,7 @@ def _run_doctor(repo_path: str, cache_dir: str | None) -> dict[str, object]:
     try:
         mcp_sdk_version = importlib_metadata.version("mcp")
     except importlib_metadata.PackageNotFoundError:
-        mcp_sdk_version = "missing"
+        mcp_sdk_version = "builtin-jsonrpc"
 
     rust_status = get_rust_acceleration_status()
     ts_status = get_treesitter_status()
@@ -85,14 +85,15 @@ def _run_doctor(repo_path: str, cache_dir: str | None) -> dict[str, object]:
         detected_root = Path(str(repo_diag["repo_root"]))
         graph_file_exists = (detected_root / ".athena" / "graph.json").is_file()
 
-    runtime_ok = sys.version_info >= (3, 13) and git_ok and mcp_sdk_version != "missing"
+    python_supported = sys.version_info >= (3, 9)
+    runtime_ok = python_supported and git_ok
     return {
         "status": "ok" if runtime_ok else "error",
         "athena_version": __version__,
         "python": {
             "version": platform.python_version(),
             "executable": sys.executable,
-            "supported": sys.version_info >= (3, 13),
+            "supported": python_supported,
         },
         "git": {
             "available": git_ok,
@@ -100,6 +101,8 @@ def _run_doctor(repo_path: str, cache_dir: str | None) -> dict[str, object]:
         },
         "mcp": {
             "sdk_version": mcp_sdk_version,
+            "available": True,
+            "minimum_python": "3.9",
             "registered_tools": len(getattr(mcp_app, "_athena_registered_tools", ())),
             "valid_toolsets": list(VALID_TOOLSETS),
             "transports": list(VALID_TRANSPORTS),
@@ -394,7 +397,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         if sys.stdin.isatty():
             return run_interactive_ui(".")
-        run_mcp_stdio_server()
+        try:
+            run_mcp_stdio_server()
+        except RuntimeError as exc:
+            return _print_error("MCP_UNAVAILABLE", str(exc), exit_code=1)
         return 0
 
     if args.command == "mcp":
@@ -409,6 +415,8 @@ def main(argv: list[str] | None = None) -> int:
                 allowed_roots=args.allowed_root,
             )
             return 0
+        except RuntimeError as exc:
+            return _print_error("MCP_UNAVAILABLE", str(exc), exit_code=1)
         except AthenaValidationError as exc:
             return _print_error(exc.code, exc.message, exit_code=2)
 

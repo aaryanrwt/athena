@@ -5,6 +5,8 @@ from __future__ import annotations
 import inspect
 import json
 import os
+import platform
+import sys
 from collections.abc import Callable, Sequence
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -12,14 +14,22 @@ from typing import Any
 
 try:
     from mcp.server.mcpserver import MCPServer
+    from mcp.types import ToolAnnotations
 
     _MCP_SUPPORTS_VERSION = True
-except ImportError:  # pragma: no cover - fallback for mcp 1.x
-    from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore[no-redef]
+except ImportError:  # pragma: no cover - fallback for mcp 1.x and Python 3.9 built-in JSON-RPC server
+    try:
+        from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore[no-redef]
+        from mcp.types import ToolAnnotations
 
-    _MCP_SUPPORTS_VERSION = False
+        _MCP_SUPPORTS_VERSION = False
+    except ImportError:
+        from athena._mcp_compat import (  # type: ignore[assignment]
+            BuiltinMCPServer as MCPServer,
+            BuiltinToolAnnotations as ToolAnnotations,
+        )
 
-from mcp.types import ToolAnnotations
+        _MCP_SUPPORTS_VERSION = True
 
 from athena import __version__
 from athena.ai_providers import SUPPORTED_AI_PROVIDERS, build_ai_repair_tasks, discover_ai_providers
@@ -56,6 +66,9 @@ from athena.verify_fix import (
     run_closed_loop_repair,
     verify_fix_state,
 )
+
+MCP_SDK_MIN_PYTHON: tuple[int, int] = (3, 9)
+
 
 VALID_TOOLSETS: tuple[str, ...] = (
     "git",
@@ -1172,7 +1185,7 @@ def _register_resources(
         try:
             mcp_version = importlib_metadata.version("mcp")
         except importlib_metadata.PackageNotFoundError:
-            mcp_version = "unknown"
+            mcp_version = "builtin-jsonrpc"
         payload = {
             "server": "athena-mcp",
             "version": __version__,
@@ -1477,8 +1490,14 @@ def run_mcp_stdio_server() -> None:
     run_mcp_server(transport="stdio")
 
 
-main = run_mcp_stdio_server
+def main() -> None:
+    """Console-script entrypoint for the ``athena-mcp`` server."""
+    try:
+        run_mcp_stdio_server()
+    except RuntimeError as exc:
+        print(f"athena-mcp: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":
-    run_mcp_stdio_server()
+    main()

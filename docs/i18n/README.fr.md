@@ -65,7 +65,7 @@ Tout s'exécute sur votre machine. Aucun envoi dans le cloud et aucune base vect
 
 ## Installation
 
-Nécessite Python 3.13 ou ultérieur et Git.
+Nécessite Python 3.9 ou ultérieur et Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

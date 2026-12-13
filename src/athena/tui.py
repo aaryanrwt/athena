@@ -317,6 +317,8 @@ def _execute_choice(choice: str, repo_path: str) -> None:
             run_mcp_stdio_server()
         except KeyboardInterrupt:
             print(f"\n  {MUTED}MCP Server stopped.{RESET}")
+        except RuntimeError as exc:
+            print(f"\n  {RED}✖ MCP Server unavailable:{RESET} {exc}")
 
     elif choice == "8":
         print(f"  {CORAL}▶ Inspecting Git Repository & AST Structure...{RESET}")

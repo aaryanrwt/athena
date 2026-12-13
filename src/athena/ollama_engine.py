@@ -415,6 +415,7 @@ def analyze_changes_with_ollama(
                 "prompt": prompt,
                 "format": "json",
                 "stream": False,
+                "think": False,
                 "keep_alive": "15m",
                 "options": {
                     "temperature": 0.0,
@@ -433,6 +434,7 @@ def analyze_changes_with_ollama(
                     "prompt": prompt,
                     "format": "json",
                     "stream": False,
+                    "think": False,
                     "keep_alive": "15m",
                     "options": {
                         "temperature": 0.0,

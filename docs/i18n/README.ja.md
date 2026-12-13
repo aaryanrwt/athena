@@ -53,7 +53,7 @@ Athena は、破壊的な API 変更がメインブランチにマージされ�
 
 ## インストール
 
-Python 3.13 以降と Git が必要です。
+Python 3.9 以降と Git が必要です。
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

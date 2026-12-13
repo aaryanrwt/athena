@@ -13,8 +13,6 @@ from typing import Any
 
 import httpx
 import pytest
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
 
 from athena import __version__
 from athena.cli import main as cli_main
@@ -489,6 +487,8 @@ def test_cli_doctor_and_scoped_stdio_session(
     sample_repo: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    from athena._mcp_compat import ClientSession, StdioServerParameters, stdio_client
+
     assert cli_main(["doctor", str(sample_repo)]) == 0
     doc = json.loads(capsys.readouterr().out)
     assert doc["athena_version"] == __version__

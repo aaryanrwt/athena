@@ -53,7 +53,7 @@ Alles läuft lokal auf deinem Rechner. Keine Cloud-Uploads und keine Vektordaten
 
 ## Installation
 
-Erfordert Python 3.13 oder neuer und Git.
+Erfordert Python 3.9 oder neuer und Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

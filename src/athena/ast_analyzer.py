@@ -97,11 +97,24 @@ class StructuralAnalysisResult:
     deterministic_breaking_findings: list[PotentialBreakingChangeFinding] = field(default_factory=list)
 
 
+_PEP695_TYPE_ALIAS_RE = re.compile(
+    r"^([ \t]*)type[ \t]+([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\n]*\])?[ \t]*=",
+    re.MULTILINE,
+)
+_AST_MATCH = getattr(ast, "Match", None)
+
+
 def _parse_py_ast_quietly(source_code: str) -> ast.Module:
     """Parse Python source into an AST while suppressing third-party SyntaxWarning noise."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
-        return ast.parse(source_code)
+        try:
+            return ast.parse(source_code)
+        except SyntaxError:
+            if "type " in source_code and _PEP695_TYPE_ALIAS_RE.search(source_code):
+                normalized = _PEP695_TYPE_ALIAS_RE.sub(r"\1\2 =", source_code)
+                return ast.parse(normalized)
+            raise
 
 
 def _unparse_safe(node: ast.AST | None) -> str | None:
@@ -519,7 +532,7 @@ def _analyze_py_recursion_bugs(
     # Check if a self-call is executed unconditionally prior to any conditional branch / base case
     _GUARD_NODES = (
         ast.If,
-        ast.Match,
+        *((_AST_MATCH,) if _AST_MATCH is not None else ()),
         ast.Try,
         ast.While,
         ast.For,
@@ -552,7 +565,7 @@ def _analyze_py_recursion_bugs(
             if _has_unguarded_self_call(stmt.test):
                 sym_info.has_unconditional_recursion = True
             break
-        if isinstance(stmt, ast.Match):
+        if _AST_MATCH is not None and isinstance(stmt, _AST_MATCH):
             if _has_unguarded_self_call(stmt.subject):
                 sym_info.has_unconditional_recursion = True
             break

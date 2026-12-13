@@ -53,7 +53,7 @@ Athena هو أداة سطر أوامر وخادم MCP يعمل محلياً با
 
 ## التثبيت
 
-يتطلب Python 3.13 أو أحدث و Git.
+يتطلب Python 3.9 أو أحدث و Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

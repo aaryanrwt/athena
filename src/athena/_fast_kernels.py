@@ -374,7 +374,7 @@ def parse_unified_diff_raw(
 # Undo with:  fast-anything disable athena._fast_kernels.score_graph_trigrams
 def _fast_anything_load():
     import os, sys
-    if os.environ.get("FAST_ANYTHING_DISABLE"):
+    if os.environ.get("FAST_ANYTHING_DISABLE") or sys.version_info < (3, 10):
         return None
     lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.fast/lib"))
     if lib not in sys.path:
@@ -393,7 +393,7 @@ del _fast_anything_load
 # Undo with:  fast-anything disable athena._fast_kernels.compute_community_assignments
 def _fast_anything_load():
     import os, sys
-    if os.environ.get("FAST_ANYTHING_DISABLE"):
+    if os.environ.get("FAST_ANYTHING_DISABLE") or sys.version_info < (3, 10):
         return None
     lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.fast/lib"))
     if lib not in sys.path:
@@ -412,7 +412,7 @@ del _fast_anything_load
 # Undo with:  fast-anything disable athena._fast_kernels.extract_structural_symbols_raw
 def _fast_anything_load():
     import os, sys
-    if os.environ.get("FAST_ANYTHING_DISABLE"):
+    if os.environ.get("FAST_ANYTHING_DISABLE") or sys.version_info < (3, 10):
         return None
     lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.fast/lib"))
     if lib not in sys.path:

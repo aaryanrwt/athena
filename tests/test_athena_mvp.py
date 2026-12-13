@@ -531,15 +531,17 @@ def test_14_live_ollama_qwen25_coder_7b_integration(sample_git_repo: Path) -> No
 
     if os.environ.get("ATHENA_RUN_OLLAMA_TESTS", "").lower() not in ("1", "true", "yes"):
         pytest.skip("Set ATHENA_RUN_OLLAMA_TESTS=1 to run the live local Ollama integration test.")
-    ready, reason = check_ollama_model_ready()
-    assert ready is True, f"Mandatory local model qwen2.5-coder:7b must be available in Ollama: {reason}"
+    target_model = os.environ.get("ATHENA_OLLAMA_MODEL", "qwen3:8b")
+    ready, reason = check_ollama_model_ready(model=target_model)
+    assert ready is True, f"Local Ollama model {target_model} must be available in Ollama: {reason}"
 
     report = run_git_history_analysis(
         repo_path=sample_git_repo,
         base_ref="v0.1.0",
         target_ref="v0.2.0",
         use_llm=True,
-        timeout_seconds=90.0,
+        ollama_model=target_model,
+        timeout_seconds=180.0,
     )
     assert report.status == "ok"
     assert report.llm_backend_status.startswith("ollama:")

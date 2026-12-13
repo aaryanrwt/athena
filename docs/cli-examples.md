@@ -367,7 +367,7 @@ Builds `.fast/ports/*` PyO3 extensions into `.fast/lib/` (transparently falls ba
 # Optional: enable Tree-sitter AST parsing across 14 non-Python languages
 pip install -e ".[ast]"
 
-# Verify live Python (>=3.13), Git, MCP SDK, Tree-sitter, Rust kernels, ai_providers, toolchains, and repo state
+# Verify live Python (>=3.9), Git, MCP server, Tree-sitter, Rust kernels, ai_providers, toolchains, and repo state
 athena doctor .
 
 # Retain summary evidence on disk and page facets from another terminal session

@@ -144,7 +144,7 @@ On machines with limited GPU memory, keep detection and verification local and u
 
 ## Installation
 
-Requires Python 3.13 or later and Git.
+Requires Python 3.9 or later (verified across Python 3.9 to 3.15) and Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

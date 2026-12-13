@@ -378,7 +378,7 @@ def wrap_untrusted_repo_data(content: str) -> str:
 # Undo with:  fast-anything disable athena.security.redact_secrets
 def _fast_anything_load():
     import os, sys
-    if os.environ.get("FAST_ANYTHING_DISABLE"):
+    if os.environ.get("FAST_ANYTHING_DISABLE") or sys.version_info < (3, 10):
         return None
     lib = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.fast/lib"))
     if lib not in sys.path:

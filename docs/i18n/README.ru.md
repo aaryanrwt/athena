@@ -53,7 +53,7 @@ Athena — это локальный CLI-инструмент и MCP-серве�
 
 ## Установка
 
-Требуется Python 3.13 или выше и Git.
+Требуется Python 3.9 или выше и Git.
 
 ```bash
 git clone https://github.com/aaryanrwt/athena.git

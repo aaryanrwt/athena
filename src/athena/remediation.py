@@ -1023,7 +1023,9 @@ def _build_py_caller_fixes_for_file(
                     if mod_tail and mod_tail != def_stem:
                         continue
                     for alias in node.names:
-                        if alias.name == short_name and getattr(alias, "lineno", None) is not None:
+                        if alias.name != short_name:
+                            continue
+                        if getattr(alias, "lineno", None) is not None:
                             as_s = _ast_pos_to_byte(offsets, int(alias.lineno), int(alias.col_offset), raw_len)
                             ae_s = _ast_pos_to_byte(
                                 offsets,
@@ -1033,6 +1035,23 @@ def _build_py_caller_fixes_for_file(
                             )
                             pos = raw_bytes.find(old_b, as_s, ae_s)
                             if pos != -1 and raw_bytes[pos : pos + len(old_b)] == old_b:
+                                safe_reps.append((pos, pos + len(old_b), renamed_to_short))
+                        elif getattr(node, "lineno", None) is not None:
+                            # Python 3.9 ast.alias lacks lineno/col_offset; locate exact token after `import`
+                            ns = _ast_pos_to_byte(offsets, int(node.lineno), int(getattr(node, "col_offset", 0)), raw_len)
+                            end_ln = int(getattr(node, "end_lineno", node.lineno))
+                            default_end_col = len(caller_lines[min(end_ln, len(caller_lines)) - 1].encode("utf-8")) if caller_lines else raw_len
+                            ne = _ast_pos_to_byte(
+                                offsets,
+                                end_ln,
+                                int(getattr(node, "end_col_offset", default_end_col)),
+                                raw_len,
+                            )
+                            imp_kw = raw_bytes.find(b"import", ns, ne)
+                            search_start = (imp_kw + 6) if imp_kw != -1 else ns
+                            m_tok = re.search(rf"\b{re.escape(short_name)}\b".encode("utf-8"), raw_bytes[search_start:ne])
+                            if m_tok:
+                                pos = search_start + m_tok.start()
                                 safe_reps.append((pos, pos + len(old_b), renamed_to_short))
 
         seen_call_spans: set[tuple[int, int]] = set()

@@ -11,9 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
 
+from athena._mcp_compat import ClientSession, StdioServerParameters, stdio_client
 from athena.mcp_server import mcp_app
 
 

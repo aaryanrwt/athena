@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.13", "3.14", "3.15"]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
       - name: Checkout Repository (Full History for Git Revision Tests)
@@ -45,7 +45,40 @@ jobs:
           git config --global user.name "athena-ci"
           git config --global user.email "athena-ci@users.noreply.github.com"
 
-      - name: Run Full Offline Test Suite (Unit, MCP, v1.2-v1.4.0, Release & Rust Parity)
+      - name: Verify Live Athena MCP Stdio Handshake & 18 Registered Tools
+        run: |
+          python - << 'EOF'
+          import json, subprocess, sys
+          proc = subprocess.Popen(
+              [sys.executable, "-m", "athena", "mcp"],
+              stdin=subprocess.PIPE,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              text=True,
+              encoding="utf-8",
+          )
+          assert proc.stdin and proc.stdout
+          proc.stdin.write(json.dumps({
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "ci", "version": "1.0"}},
+          }) + "\n")
+          proc.stdin.flush()
+          init_resp = json.loads(proc.stdout.readline())
+          assert "result" in init_resp, init_resp
+          proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n")
+          proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n")
+          proc.stdin.flush()
+          tools_resp = json.loads(proc.stdout.readline())
+          tools = tools_resp.get("result", {}).get("tools", [])
+          assert len(tools) == 18, f"Expected 18 MCP tools, got {len(tools)}"
+          proc.stdin.close()
+          proc.wait(timeout=10)
+          print(f"Verified live MCP stdio server on Python {sys.version.split()[0]}: {len(tools)} tools registered.")
+          EOF
+
+      - name: Run Full Offline Test Suite (Unit, MCP, v1.2-v1.4.1, Release & Rust Parity)
         run: python -m pytest -v -m "not ollama" --ignore=tests/evaluation
 
       - name: Validate Wheel Build
