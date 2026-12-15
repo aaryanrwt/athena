@@ -220,28 +220,6 @@ GitHub Actions:
 
 Docker, pre-commit hooks, optional Rust acceleration, and provider configuration are covered in [docs/integrations.md](docs/integrations.md).
 
-## Benchmarks
-
-**Real-world before and after (`openai/openai-agents-python@0d4a52b56`)**
-
-- **The change:** Removing `usage_delta` left **13 broken call sites** across 4 files (`src/agents/run.py`, `src/agents/run_internal/agent_runner_helpers.py`, `src/agents/run_internal/run_loop.py`, and `tests/test_usage.py`).
-- **Without Athena:** A quick diff review misses downstream callers until CI or production fails.
-- **With Athena:** `athena breaking-changes` pinpointed all 13 callers with exact file and line numbers, `athena repair` cleared all 13 of 13 broken AST call sites, and fail-closed `athena verify-fix` caught the remaining behavioral test mismatch and restored every byte bit-for-bit.
-
-**Deterministic core (measured on real open-source commit history)**
-
-| Benchmark | Result | What it verifies |
-| :--- | :--- | :--- |
-| **Fresh enterprise audit (v1.4.2)** | **160 commits (`NVIDIA/SkillEvaluator`)** | 0 crashes, 99.56% avg AST parse coverage, 0 false safe edits, 98.55% (408/414) top-20 test recall; closed-loop AI repair verified 5/8 (62.5%) overall and 5/6 (83.3%) on clean-baseline cases with 100% bit-exact rollback. |
-| **Big-tech audit (v1.4.1)** | **120 commits** | OpenAI, Microsoft, and Anthropic repositories: 0 crashes, 0 false safe edits, 82.5% top-20 recall. |
-| **Multi-language replay** | **74 commits · 14 languages** | 15 open-source repositories audited: 0 false edits across 94 commits, 79.56% max recall. |
-| **Ground-truth suite** | **19 / 19 (100%)** | Precision and recall accuracy suite: every breaking-change and caller scenario passed. |
-| **False green verifications** | **0 false greens** | Strictly fail-closed: missing toolchains and disabled checks never pass. |
-| **Live toolchain checks** | **13 / 14 languages** | Real local compilers and test runners: Python, Go, Rust, TS, JS, C#, Java, C/C++ and more. |
-| **Rollback integrity** | **100% bit-exact** | 18/18 audit runs and 128/128 failed AI runs restored, with SHA-256 identical bytes, CRLF, and BOM preserved. |
-
-Full AI repair model benchmarks (Pass@1 and Pass@3 across 50 unfiltered and 12 curated commits), unfiltered failure analysis, reproduction methodology, and system limitations are documented in [docs/evaluation.md](docs/evaluation.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
-
 ## Documentation
 
 - [CLI Reference](docs/cli-examples.md)
@@ -258,12 +236,6 @@ Athena is Apache-2.0 and developed in the open. Bug reports, new language fixtur
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, test commands, and current system limitations.
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - Open an issue with a minimal reproduction, or send a pull request that includes a regression test.
-
-## Star History
-
-<p align="center">
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="Athena Star History" src="assets/star-history.svg" width="100%" /></a>
-</p>
 
 ## License
 
