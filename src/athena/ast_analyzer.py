@@ -1908,6 +1908,30 @@ def _detect_py_dynamic_calls(
                     )
                 )
 
+        # 6. **kwargs forwarding into a breaking-changed symbol (`send(msg, **kwargs)`)
+        if breaking_short_names and any(kw.arg is None for kw in node.keywords):
+            callee_short = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else (node.func.attr if isinstance(node.func, ast.Attribute) else None)
+            )
+            if callee_short and callee_short in breaking_short_names and lineno not in seen_lines:
+                seen_lines.add(lineno)
+                dynamic_items.append(
+                    UnresolvedDynamicCallItem(
+                        file_path=rel_path,
+                        line_number=lineno,
+                        enclosing_symbol=enclosing,
+                        pattern_kind="kwargs_passthrough",
+                        snippet=snippet,
+                        referenced_symbol_hint=breaking_short_names[callee_short],
+                        risk_explanation=(
+                            f"Wrapper at `{rel_path}:{lineno}` forwards `**kwargs` into changed symbol "
+                            f"`{callee_short}`; upstream callers passing old keyword names require manual review."
+                        ),
+                    )
+                )
+
     return dynamic_items
 
 
@@ -1915,7 +1939,7 @@ _TS_DYNAMIC_DISPATCH_RE = re.compile(
     r"(?:\b(?:eval|Reflect\.apply)\s*\(|[A-Za-z0-9_$)\]]+\[\s*[A-Za-z_$][A-Za-z0-9_$.]*\s*\]\s*\()"
 )
 _PY_DYN_PRE_RE = re.compile(
-    r"getattr|hasattr|setattr|\beval\b|\bexec\b|__import__|import_module|globals|locals|__dict__|registry|handlers|dispatch"
+    r"getattr|hasattr|setattr|\beval\b|\bexec\b|__import__|import_module|globals|locals|__dict__|registry|handlers|dispatch|\*\*"
 )
 
 

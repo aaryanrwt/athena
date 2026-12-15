@@ -299,7 +299,7 @@ def _evict_other_loaded_models(base_url: str, target_model: str) -> None:
                         json={"model": m_name, "keep_alive": 0},
                         timeout=5.0,
                     )
-    except (httpx.HTTPError, TypeError, ValueError):
+    except Exception:
         return
 
 

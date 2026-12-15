@@ -627,7 +627,7 @@ def test_cli_verify_fix_repair_doctor_and_mcp_v140(
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "v2")
 
-    assert __version__ == "1.4.1"
+    assert __version__ == "1.4.2"
     assert detect_available_toolchains(repo)["available"]["python"] is True
 
     assert cli_main(["doctor", str(repo)]) == 0
@@ -2479,4 +2479,176 @@ def test_fix_apply_diff_output_does_not_duplicate_applied_insertions(tmp_path: P
     assert on_disk.count("def get_price(") <= 1
     assert applied_diff.count("+def get_price(") == dry_diff.count("+def get_price(")
     assert applied_diff.count("+def get_price(") <= 1
+
+
+def test_v142_test_guard_blocks_smoke_test_deletion_and_unittest_assert_drop() -> None:
+    """QuanTradin regression: deleting a 0-assert smoke test or unittest self.assert* must be rejected."""
+    from athena.ai_providers import _validate_test_file_edit_preserves_assertions
+
+    orig_smoke = (
+        "def test_smoke():\n"
+        "    run_job()\n\n"
+        "def test_value():\n"
+        "    assert compute() == 1\n"
+    )
+    # Deletes smoke test (0 asserts) while keeping test_value intact -> MUST be rejected!
+    dropped_smoke = "def test_value():\n    assert compute() == 1\n"
+    err1 = _validate_test_file_edit_preserves_assertions(orig_smoke, dropped_smoke)
+    assert err1 is not None and "test function count dropped" in err1
+
+    # Drops unittest self.assertEqual -> MUST be rejected!
+    orig_ut = (
+        "import unittest\n\n"
+        "class TestCalc(unittest.TestCase):\n"
+        "    def test_add(self):\n"
+        "        self.assertEqual(1 + 1, 2)\n"
+    )
+    dropped_ut = (
+        "import unittest\n\n"
+        "class TestCalc(unittest.TestCase):\n"
+        "    def test_add(self):\n"
+        "        _ = 1 + 1\n"
+    )
+    err2 = _validate_test_file_edit_preserves_assertions(orig_ut, dropped_ut)
+    assert err2 is not None and "unittest assert* count dropped" in err2
+
+
+def test_v142_kwargs_passthrough_downgrades_verify_fix_confidence(tmp_path: Path) -> None:
+    """KolmoPDF regression: unresolved **kwargs forwarding on a signature-changed symbol downgrades confidence."""
+    repo = tmp_path / "kwargs_wrap"
+    _init_repo(repo)
+    (repo / "api.py").write_text(
+        "def send(msg: str, timeout: int = 5) -> str:\n"
+        "    return f'{msg}:{timeout}'\n",
+        encoding="utf-8",
+    )
+    (repo / "wrapper.py").write_text(
+        "from api import send\n\n"
+        "def forward(msg: str, **kwargs) -> str:\n"
+        "    return send(msg, **kwargs)\n",
+        encoding="utf-8",
+    )
+    (repo / "test_api.py").write_text(
+        "from api import send\n\n"
+        "def test_send():\n"
+        "    assert send('hi', timeout_sec=5) == 'hi:5'\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "api.py").write_text(
+        "def send(msg: str, timeout_sec: int = 5) -> str:\n"
+        "    return f'{msg}:{timeout_sec}'\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2 rename param timeout -> timeout_sec")
+
+    rep = verify_fix_state(repo, base_ref="v1", target_ref="HEAD", run_typecheck=True, run_tests=True)
+    assert rep.status == "ok"
+    assert rep.verified_ok is True
+    assert rep.verification_confidence == "medium"
+    assert any("kwargs" in r for r in rep.unverified_reasons)
+
+
+def test_v142_enclosing_function_slice_and_resilient_line_reanchoring(tmp_path: Path) -> None:
+    """Off-by-10 line-number drift in LLM JSON edits still re-anchors cleanly onto exact allowlisted lines."""
+    from athena.ai_providers import _validate_and_convert_ai_edits
+
+    repo = tmp_path / "reanchor"
+    repo.mkdir()
+    lines = [f"# padding {i}" for i in range(1, 20)] + [
+        "def run_task(x: int) -> int:",
+        "    return compute_val(x)",
+    ]
+    (repo / "app.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    task = AIRepairTask(
+        task_id="t1",
+        finding_id="f1",
+        symbol_name="compute_val",
+        change_kind="signature_changed",
+        definition_file="api.py",
+        allowed_files=["app.py"],
+        instructions="update caller",
+    )
+    # Model reports start_line=12 (off by 9 lines from actual line 21!), but original_text is exact
+    parsed = {
+        "summary": "pass default flag",
+        "edits": [
+            {
+                "file_path": "app.py",
+                "start_line": 12,
+                "end_line": 12,
+                "original_text": "    return compute_val(x)",
+                "replacement_text": "    return compute_val(x, strict=True)",
+            }
+        ],
+    }
+    patches = _validate_and_convert_ai_edits(repo, task, parsed, provider="ollama")
+    assert len(patches) == 1
+    assert patches[0].edits[0].start_line == 21
+    assert patches[0].edits[0].replacement_text == "    return compute_val(x, strict=True)"
+
+
+def test_v142_pytest_failed_symbol_resolution_refresh_and_src_spec_exclusion(tmp_path: Path) -> None:
+    """v1.4.2: pytest FAILED path::test_fn AST resolution, fresh disk refresh, and src/*_spec.py exclusion."""
+    from athena.ai_providers import (
+        AIRepairTask,
+        CallerContextSlice,
+        augment_repair_tasks_with_error_slices,
+        extract_error_file_locations,
+    )
+    from athena.test_selector import _is_test_file_for_selection
+
+    assert _is_test_file_for_selection("src/pkg/evals_spec.py") is False
+    assert _is_test_file_for_selection("tests/test_evals_spec.py") is True
+
+    repo = tmp_path / "pytest_ast_res"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "tests" / "test_demo.py").write_text(
+        "def helper():\n    return 1\n\ndef test_broken_case():\n    assert helper() == 2\n",
+        encoding="utf-8",
+    )
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+    locs = extract_error_file_locations(repo, "FAILED tests/test_demo.py::test_broken_case - AssertionError")
+    assert ("tests/test_demo.py", 4) in locs
+
+    # Simulate stale iteration-1 slice on app.py, then update app.py on disk and refresh_existing=True
+    task = AIRepairTask(
+        task_id="t1",
+        finding_id="f1",
+        symbol_name="helper",
+        change_kind="signature_changed",
+        definition_file="app.py",
+        allowed_files=["app.py"],
+        target_callers=[
+            CallerContextSlice(
+                file_path="app.py",
+                line_number=1,
+                snippet="x = 1",
+                start_line=1,
+                end_line=1,
+                context_window="L1: x = 1",
+            )
+        ],
+        instructions="fix",
+    )
+    (repo / "app.py").write_text("x = 999\n", encoding="utf-8")
+    dummy_ext = SimpleNamespace(resolved_target_sha="WORKING_TREE")
+    refreshed = augment_repair_tasks_with_error_slices(
+        repo,
+        dummy_ext,
+        [task],
+        "FAILED tests/test_demo.py::test_broken_case",
+        refresh_existing=True,
+    )
+    assert "tests/test_demo.py" in refreshed[0].allowed_files
+    assert any("x = 999" in cs.context_window for cs in refreshed[0].target_callers)
+    assert refreshed[0].target_callers[0].file_path == "tests/test_demo.py"
+
+
 

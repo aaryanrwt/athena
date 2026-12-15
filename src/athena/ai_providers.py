@@ -381,6 +381,31 @@ def _extract_leading_imports(lines: list[str], slice_start: int) -> str:
     return redact_secrets("\n".join(imp_lines)) if imp_lines else ""
 
 
+def _enclosing_py_block_bounds(lines: list[str], line_number: int, max_span: int = 56) -> tuple[int, int] | None:
+    """Return (start_line, end_line) of the tightest enclosing Python def/async def around line_number."""
+    if not lines or len(lines) > 6000:
+        return None
+    try:
+        tree = ast.parse("\n".join(lines))
+    except SyntaxError:
+        return None
+    best: tuple[int, int] | None = None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            s = getattr(node, "lineno", None)
+            e = getattr(node, "end_lineno", None)
+            if s is not None and e is not None and s <= line_number <= e:
+                if best is None or (e - s) < (best[1] - best[0]):
+                    best = (int(s), int(e))
+    if best is None:
+        return None
+    if (best[1] - best[0] + 1) <= max_span:
+        return best
+    # Enclosing function is larger than max_span: keep signature header + bounded window around line_number
+    half = max_span // 2
+    return max(best[0], line_number - half), min(best[1], line_number + half)
+
+
 def _read_bounded_slice(
     repo_root: Path,
     extraction: RawRangeExtraction,
@@ -403,6 +428,14 @@ def _read_bounded_slice(
         return 1, 1, "", "", 0
     s_ln = max(1, line_number - radius)
     e_ln = min(len(lines), line_number + radius)
+    if rel_path.endswith(".py"):
+        block = _enclosing_py_block_bounds(lines, line_number, max_span=max(56, radius * 2 + 1))
+        if block is not None:
+            s_ln = min(s_ln, block[0])
+            e_ln = max(e_ln, block[1])
+            if (e_ln - s_ln + 1) > 64:
+                s_ln = max(1, line_number - 30)
+                e_ln = min(len(lines), line_number + 30)
     numbered = "\n".join(f"L{idx}: {lines[idx - 1]}" for idx in range(s_ln, e_ln + 1))
     imports_hdr = _extract_leading_imports(lines, s_ln)
     return s_ln, e_ln, redact_secrets(numbered), imports_hdr, full_chars
@@ -562,6 +595,39 @@ def extract_error_file_locations(
             if len(locations) >= max_locations:
                 return locations
 
+    # Fallback: resolve pytest `FAILED path/to/test.py::test_fn` summaries via Python AST
+    if len(locations) < max_locations:
+        for m in re.finditer(r"(?:FAILED|ERROR)\s+([^\s:]+\.py)::([A-Za-z_][A-Za-z0-9_:]*)", feedback_text):
+            raw_p = m.group(1).strip().replace("\\", "/")
+            while raw_p.startswith("./"):
+                raw_p = raw_p[2:]
+            sym_chain = m.group(2).split("::")
+            target_fn = sym_chain[-1].split("[", 1)[0].strip()
+            if not raw_p or not target_fn:
+                continue
+            try:
+                safe_p = validate_safe_output_path(repo_root, raw_p, overwrite=True)
+            except AthenaValidationError:
+                continue
+            if not safe_p.is_file() or not is_safe_repo_file(repo_root, safe_p):
+                continue
+            hit_ln = 1
+            try:
+                tree = ast.parse(decode_bytes_safely(safe_p.read_bytes()))
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == target_fn:
+                        hit_ln = int(getattr(node, "lineno", 1))
+                        break
+            except Exception:
+                pass
+            prev_lines = seen_by_file.setdefault(raw_p, [])
+            if any(abs(hit_ln - prev) <= 12 for prev in prev_lines):
+                continue
+            prev_lines.append(hit_ln)
+            locations.append((raw_p, hit_ln))
+            if len(locations) >= max_locations:
+                return locations
+
     return locations
 
 
@@ -572,17 +638,45 @@ def augment_repair_tasks_with_error_slices(
     feedback_text: str,
     *,
     context_radius: int = 15,
-    max_extra_slices: int = 6,
+    max_extra_slices: int = 8,
+    refresh_existing: bool = False,
 ) -> list[AIRepairTask]:
     """Inject bounded context slices and allowlisted paths for files flagged in verification feedback."""
-    if not tasks or not feedback_text.strip():
-        return tasks
-    locs = extract_error_file_locations(repo_root, feedback_text, max_locations=max_extra_slices)
-    if not locs:
+    if not tasks:
         return tasks
 
     updated = [t.model_copy(deep=True) for t in tasks]
     file_cache: dict[str, list[str]] = {}
+
+    # On iteration 2+, always refresh existing slices from current disk lines so the model
+    # never sees stale pre-edit text from an earlier iteration.
+    if refresh_existing:
+        for t in updated:
+            refreshed: list[CallerContextSlice] = []
+            for cs in t.target_callers:
+                s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
+                    repo_root, extraction, cs.file_path, cs.line_number, context_radius, file_cache
+                )
+                if not window_txt:
+                    continue
+                refreshed.append(
+                    cs.model_copy(
+                        update={
+                            "start_line": s_ln,
+                            "end_line": e_ln,
+                            "context_window": window_txt,
+                            "file_imports": imports_hdr,
+                        }
+                    )
+                )
+            t.target_callers = refreshed
+
+    if not feedback_text.strip():
+        return [redact_model(t) for t in updated]
+    locs = extract_error_file_locations(repo_root, feedback_text, max_locations=max_extra_slices)
+    if not locs:
+        return [redact_model(t) for t in updated]
+
     added = 0
 
     for rel_file, line_no in locs:
@@ -605,7 +699,8 @@ def augment_repair_tasks_with_error_slices(
             )
             if not window_txt:
                 continue
-            target_task.target_callers.append(
+            target_task.target_callers.insert(
+                0,
                 CallerContextSlice(
                     file_path=rel_file,
                     line_number=line_no,
@@ -615,7 +710,7 @@ def augment_repair_tasks_with_error_slices(
                     end_line=e_ln,
                     context_window=window_txt,
                     file_imports=imports_hdr,
-                )
+                ),
             )
 
         if rel_file not in target_task.allowed_files:
@@ -748,20 +843,24 @@ def _collect_readonly_candidate_context(
 
 
 def _validate_test_file_edit_preserves_assertions(orig_source: str, new_source: str) -> str | None:
-    """Ensure Python test-file edits preserve assertion & raises counts and do not skip or cheat tests."""
+    """Ensure Python test-file edits preserve test functions, assertions, unittest asserts & raises counts."""
     try:
         orig_tree = ast.parse(orig_source)
         new_tree = ast.parse(new_source)
     except SyntaxError:
         return "replacement produced invalid Python syntax (SyntaxError)."
 
-    def _stats(tree: ast.AST) -> tuple[int, int, int, int]:
+    def _stats(tree: ast.AST) -> tuple[int, int, int, int, int, int]:
         asserts = 0
+        unittest_asserts = 0
         raises = 0
         skips = 0
         trivial_asserts = 0
+        test_funcs = 0
         for node in ast.walk(tree):
-            if isinstance(node, ast.Assert):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+                test_funcs += 1
+            elif isinstance(node, ast.Assert):
                 asserts += 1
                 if isinstance(node.test, ast.Constant) and node.test.value in (True, False):
                     trivial_asserts += 1
@@ -770,14 +869,20 @@ def _validate_test_file_edit_preserves_assertions(orig_source: str, new_source: 
                 attr = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
                 if attr in ("raises", "assertRaises", "assertRaisesRegex", "assertWarns"):
                     raises += 1
+                elif attr.startswith("assert") and len(attr) > 6 and attr[6].isupper():
+                    unittest_asserts += 1
                 elif attr in ("skip", "skipIf", "skipUnless", "xfail"):
                     skips += 1
-        return asserts, raises, skips, trivial_asserts
+        return asserts, unittest_asserts, raises, skips, trivial_asserts, test_funcs
 
-    o_ass, o_rai, o_skp, o_triv = _stats(orig_tree)
-    n_ass, n_rai, n_skp, n_triv = _stats(new_tree)
+    o_ass, o_uass, o_rai, o_skp, o_triv, o_tfuncs = _stats(orig_tree)
+    n_ass, n_uass, n_rai, n_skp, n_triv, n_tfuncs = _stats(new_tree)
+    if n_tfuncs < o_tfuncs:
+        return f"test-weakening edit prohibited (test function count dropped from {o_tfuncs} to {n_tfuncs})."
     if n_ass < o_ass:
         return f"test-weakening edit prohibited (assert count dropped from {o_ass} to {n_ass})."
+    if n_uass < o_uass:
+        return f"test-weakening edit prohibited (unittest assert* count dropped from {o_uass} to {n_uass})."
     if n_rai < o_rai:
         return f"test-weakening edit prohibited (raises/assertRaises count dropped from {o_rai} to {n_rai})."
     if n_skp > o_skp:
@@ -845,7 +950,7 @@ def build_ai_repair_tasks(
         prioritized_callers = sorted(
             finding.affected_callers,
             key=lambda c: (not c.arity_mismatch_detected, c.caller_file, c.line_number),
-        )[:12]
+        )[:20]
         for c in prioritized_callers:
             _account_file(c.caller_file)
             s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
@@ -1045,20 +1150,29 @@ def _validate_and_convert_ai_edits(
         cur_slice = "\n".join(disk_lines[s_ln - 1 : e_ln]) if e_ln <= len(disk_lines) else ""
         matched_s, matched_e = s_ln, e_ln
         if cur_slice != orig_text:
-            # Allow unique match within +-3 lines (or single-line indent-normalized match)
-            span_len = e_ln - s_ln + 1
+            orig_lines_list = orig_text.splitlines()
+            span_len = max(1, len(orig_lines_list))
             snap_hits: list[tuple[int, int]] = []
-            lo_s = max(1, s_ln - 3)
-            hi_s = min(len(disk_lines) - span_len + 1, s_ln + 3)
+            lo_s = max(1, s_ln - 15)
+            hi_s = min(len(disk_lines) - span_len + 1, s_ln + 15)
             for cand_s in range(lo_s, hi_s + 1):
                 cand_e = cand_s + span_len - 1
                 if "\n".join(disk_lines[cand_s - 1 : cand_e]) == orig_text:
                     snap_hits.append((cand_s, cand_e))
+            if len(snap_hits) != 1 and len(orig_text.strip()) >= 12:
+                # Fallback: unique exact match anywhere in the allowlisted file
+                full_hits: list[tuple[int, int]] = []
+                for cand_s in range(1, len(disk_lines) - span_len + 2):
+                    cand_e = cand_s + span_len - 1
+                    if "\n".join(disk_lines[cand_s - 1 : cand_e]) == orig_text:
+                        full_hits.append((cand_s, cand_e))
+                if len(full_hits) == 1:
+                    snap_hits = full_hits
             if len(snap_hits) == 1:
                 matched_s, matched_e = snap_hits[0]
             elif span_len == 1 and orig_text.strip():
                 strip_hits: list[int] = []
-                for cand_s in range(lo_s, hi_s + 1):
+                for cand_s in range(lo_s, min(len(disk_lines), s_ln + 15) + 1):
                     if disk_lines[cand_s - 1].strip() == orig_text.strip():
                         strip_hits.append(cand_s)
                 if len(strip_hits) != 1:

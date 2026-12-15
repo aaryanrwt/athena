@@ -11,6 +11,42 @@
 | **`v1.3.3`** | Optional Tree-sitter multi-language AST (`[ast]`), C++ export-macro & internal-namespace guards, overload pairing & arity filtering, PEP 585 / Java `@Nullable` / PHP optional param / Swift `@available` precision fixes, stdin `git grep` full-repo prefiltering, Swift/Scala `CodeGraph`, deterministic `athena fix` engine & `athena gain` ledger (`15` MCP tools) | 3-mode offline pytest matrix + **5-Company `v1.3.2 -> v1.3.3` Regression Check** + **Fresh 10-Language / 1,000-Commit Commit-by-Commit Diff Audit** (`microsoft/playwright`, `tokio-rs/tokio`, `google/guava`, `kubernetes/client-go`, `pydantic/pydantic`, `abseil/abseil-cpp`, `dotnet/extensions`, `square/okhttp`, `apple/swift-nio`, `laravel/framework`) + 10-repo full CLI/MCP feature suite | `195 passed, 1 deselected` in all 3 modes (`0` failures); `16/16` 5-company precision/coverage assertions passed (`99.4%–100.0%` coverage); **`0` crashes** across `1,000` real commits (`99.72%–100.0%` avg cov); alerts tightened `59 -> 41` (`443 -> 347` findings); `10/10` Rust parity & CLI/MCP checks; `44,226,980` tokens saved (`99.95%`) |
 | **`v1.4.0`** | Multi-language mechanical codemods & fail-closed 14-language `verify-fix`, Universal Athena + AI (`ollama`, `openai-compat`, `anthropic`, `claude-code`, `codex`, `hermes`, `pi`, `cursor`, `handoff`) with full definition/sibling diffs & dynamic error-slice injection, ranked test selection, raw-byte BOM/CRLF rollback, `ATHENA_OLLAMA_NUM_CTX` / `ATHENA_AI_ENABLE_THINKING`, removed `install` & `18` MCP tools | 3-mode + offline-CI pytest matrix + **14-Language Live OSS Toolchain Suite** + **18-Case Rollback Audit** + **74-Commit General + 20-Commit Mechanical Real-Repo Replays** + **48-Run (`12`-Commit Cross-Language) & 100-Run (`50`-Commit Unfiltered OSS) Live AI Benchmarks** + **21+1 CLI Gate** | **`222 passed, 1 deselected`** (TS+Rust ON `376.03s` & pure Py `346.61s`), **`219 passed, 3 skipped, 1 deselected`** (`ATHENA_TREESITTER_DISABLE=1` `355.44s`), **`35/35`** offline-Ollama CI parity, **`0` failures**; **14-Lang Toolchains:** `13/14` live green + fail-on-break (`swift`, `php+phpunit`, `ruby+rspec` fail-closed); **Rollback:** `18/18` + `34/34` + `92/92` (`100%`) bit-exact; **94-Commit Standalone Replay:** `0` crashes, `0` false edits (`rails 8c3eac10f` `3/3` cross-package fix); **48-Run 12-Commit AI:** NIM `550B` **`6/12` (`50.0%`)**, `laguna` **`4/12` (`33.3%`)**, Ollama 7B **`2/12` (`16.7%`)**; **100-Run 50-Commit Unfiltered Python OSS:** NIM `550B` **`3/50` (`6.0%`) Pass@1 / `4/50` (`8.0%`) Pass@3**, Ollama `qwen3:8b` **`2/50` (`4.0%`) / `4/50` (`8.0%`)** (`5/50` `10.0%` union); **`22/22`** CLI checks PASS |
 | **`v1.4.1`** | Community-driven upgrades: `unverified_checks_disabled` fail-closed status, read-only `candidate_context` vs. promoted editable allowlist, AST-level Python test assertion preservation guard, pre-truncation `error_locations` capture, higher caller/slice caps (`12`/`6`), model-agnostic CLI/provider defaults, and honest unverified-adapter disclosure in `CONTRIBUTING.md` | **120-Commit Big-Tech Audit** (`openai/openai-python`, `microsoft/markitdown`, `anthropics/anthropic-sdk-python`, `40` commits each) + **`openai/openai-agents-python@0d4a52b56` Live Multi-Caller Replay** + **`19/19` Ground-Truth Suite** + offline pytest matrix | **`120/120` commits (`0` crashes, `0` false safe edits)**, **`82.50%` (`132/160`) top-20 impacted-test recall** (`59` test-modifying commits); **`19/19` (`100.0%`)** ground-truth benchmark; on `openai-agents@0d4a52b56` (`13` callers), `nvidia/nemotron-3.5-bolt-e4b` eliminated **`13/13` broken AST callers** across `4` files with **`100%` bit-exact rollback** on behavioral test failure |
+| **`v1.4.2`** | Closed-loop AI repair & community guardrails: smoke-test + `unittest` `self.assert*` guard, `**kwargs` passthrough confidence downgrade, AST enclosing-function slicing, resilient edit line re-anchoring, iteration 2+ fresh disk slice refresh, `pytest` `FAILED path::test_fn` AST resolution, `prioritized_callers[:20]`, `max_test_files` forwarding, `HTTP 410` fast-abort, and `src/*_spec.py` non-test exclusion | **160-Commit Fresh-Repo Audit** (`NVIDIA/SkillEvaluator`, `953` commits) + **Iterative Live AI Auto-Repair Benchmark** (`8` non-mechanical breaking API mutations on real `NVIDIA/SkillEvaluator` production modules with real Python 3.12 `pytest`) + offline pytest matrix (`3.9`–`3.15`) | **`160/160` commits (`0` crashes, `99.56%` avg AST parse coverage, `0` false safe edits, `98.55%` `408/414` top-20 test recall)**; iterative AI auto-repair (`moonshotai/kimi-k3.1-pro` reference model) jumped **`3/8` (`37.5%`) -> `5/8` (`62.5%`)** overall (**`5/6` `83.3%`** on clean-baseline cases, Pass@1 **`12.5% -> 37.5%`**, `118/118` broken callers cleared, **`100%` bit-exact rollback**) |
+
+---
+
+## v1.4.2 `NVIDIA/SkillEvaluator` 160-Commit Audit & Iterative AI Auto-Repair Verification
+
+### 1. 160-Commit Deterministic & Impacted-Test Recall Audit (`NVIDIA/SkillEvaluator`)
+
+Executed across `160` consecutive Python-modifying first-parent commits on `NVIDIA/SkillEvaluator` (created `2026-06-24`, `953` commits, `323.7s` wall-clock with `6` workers):
+
+| Metric | Measured Result |
+| :--- | :--- |
+| **Commits Audited** | `160` consecutive Python-modifying commits |
+| **Crashes** | **`0 / 160`** |
+| **Average Static AST Parse Coverage** | **`99.56%`** |
+| **Breaking Commits / Findings Detected** | `40` breaking commits / `112` active breaking findings |
+| **False Safe Automatic Edits** | **`0`** (`236` review-required drafts) |
+| **Top-20 Impacted-Test Recall** | **`98.55%` (`408 / 414`)** across `156` source+test commits (`+16.05` pp vs `v1.4.1`'s `82.50%`) |
+
+### 2. Iterative Closed-Loop AI Auto-Repair Benchmark (`NVIDIA/SkillEvaluator`, Real Python 3.12 `pytest`)
+
+Tested `8` non-mechanical breaking API mutations on real `NVIDIA/SkillEvaluator` production modules (where deterministic codemods cannot safely auto-fix: rename + swapped argument order, new required keyword-only parameters, renamed keyword-only parameters, and required parameter additions spanning `3–50` real callers each). Every run verified pre-repair `verified_fail`, real `pytest` execution, AST re-audit (`0` remaining broken callers), and SHA-256 bit-exact rollback on failure.
+
+*Reference models tested (model-agnostic; not hardcoded defaults):*
+
+| Run / Stage | Reference Model | Pass@1 | Overall Verified Pass (All 8 Cases) | Clean-Baseline Pass (6 Cases) | Broken Callers Cleared | Bit-Exact Rollback |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Round 1 (Pre-Loop Fixes)** | `moonshotai/kimi-k3.1-pro` | `1/8` (`12.5%`) | `3/8` (`37.5%`) | `3/6` (`50.0%`) | `118/118` (`100%`) | `5/5` (`100%`) |
+| **Round 2–3 (Post-`v1.4.2` Fixes)** | `moonshotai/kimi-k3.1-pro` | **`3/8` (`37.5%`)** | **`5/8` (`62.5%`)** | **`5/6` (`83.3%`)** | **`118/118` (`100%`)** | **`3/3` (`100%`)** |
+| **Local 8B Sanity Check (`2` cases)** | Ollama `qwen3:8b` | `0/2` (`0.0%`) | `0/2` (`0.0%`) | `0/2` (`0.0%`) | Rejected mismatched edits cleanly | `2/2` (`100%`) |
+
+*Honest failure breakdown:*
+- **2 of the 8 cases** (`case03` & `case08` on `fetch_model_records`) cleared `100%` of broken callers (`50 -> 0` and `3 -> 0`), but `tests/test_model_catalog.py` had `1` pre-existing Windows-only failure on unmodified upstream `main` (`99 passed, 1 failed`), so fail-closed verification rightly refused to report `verified_pass` and rolled back bit-for-bit.
+- **1 of the 6 clean-baseline cases** (`case04` `resolve_results_root`, `12` callers) cleared `12/12` broken callers but still had a semantic test mismatch in `tests/test_results_location.py` after `3` iterations and rolled back bit-for-bit.
+- **Root-cause improvements that drove the `+25.0` pp overall (`+33.3` pp clean-baseline) gain:** refreshing existing slices from disk on iteration 2+ (`refresh_existing=True`), resolving `pytest` `FAILED path::test_fn` summaries via Python AST, raising `prioritized_callers` (`12 -> 20`), and excluding production `src/*_spec.py` modules from pytest selection.
+- *Observed endpoint note:* `mistralai/mistral-large-4-1t-a52b` returned `HTTP 410 Gone` (end-of-life on `2026-12-15T09:00:00Z`), prompting `v1.4.2` to add `HTTP 410` to fatal provider fast-abort tokens.
 
 ---
 

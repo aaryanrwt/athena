@@ -306,6 +306,8 @@ def _is_test_file_for_selection(rel: str) -> bool:
         and stem.startswith("Test")
         and stem[4:5].isupper()
     )
+    if low.endswith("_spec.py") and has_src_dir and not has_explicit_test_dir:
+        return False
     explicit_test_name = bool(_EXPLICIT_TEST_BASENAME_RE.search(base)) or junit_prefix_test
 
     if any(seg in _FIXTURE_DIR_PARTS for seg in dir_parts) and not explicit_test_name:

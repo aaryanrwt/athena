@@ -2,6 +2,27 @@
 
 All notable changes to Athena are recorded here. The project follows semantic versioning.
 
+## 1.4.2
+
+### Added & Fixed (Closed-Loop AI Repair & Community Guardrails)
+
+- **Smoke-Test & `unittest` Assertion Preservation Guard (`src/athena/ai_providers.py`)**:
+  - Extended `_validate_test_file_edit_preserves_assertions()` to reject test-file edits that delete 0-assert smoke tests (`def test_*` / `async def test_*` function count drop) or drop `unittest` `self.assert*` method calls.
+- **`**kwargs` Passthrough Detection & Confidence Downgrade (`src/athena/ast_analyzer.py`, `src/athena/verify_fix.py`)**:
+  - Added Rule #6 in `detect_python_dynamic_calls()` emitting `pattern_kind="kwargs_passthrough"` whenever a call forwards `**kwargs` into a breaking-changed symbol.
+  - Updated `verify_fix_state()` to downgrade `verified_pass` confidence (`high -> medium`, `medium -> low`) with an explicit `review_required` warning when `kwargs_passthrough` exists on an active breaking finding.
+- **AST Enclosing-Function Slicing & Resilient Edit Re-Anchoring (`src/athena/ai_providers.py`)**:
+  - Upgraded `_read_bounded_slice()` for Python files with `_enclosing_py_block_bounds()` so caller context expands to the enclosing `FunctionDef`/`AsyncFunctionDef` (up to `64` lines) instead of cutting mid-function.
+  - Upgraded `_validate_and_convert_ai_edits()` with resilient line-offset re-anchoring (`+-15` line window, full-file unique exact match fallback for `>=12`-char snippets, and indent-preserving single-line snap).
+- **Iteration 2+ Fresh Disk Slice Refresh, `pytest` Symbol Resolution & Larger Caller Capacity (`src/athena/ai_providers.py`, `src/athena/verify_fix.py`, `src/athena/test_selector.py`)**:
+  - Added `refresh_existing=True` in `augment_repair_tasks_with_error_slices()` wired into `run_closed_loop_repair()` on iteration 2+ so models never receive stale pre-edit disk snippets from iteration 1.
+  - Added AST fallback in `extract_error_file_locations()` to resolve `pytest` `FAILED path/to/test.py::test_fn` summaries directly to the failing test function line when tracebacks omit line numbers, and prepended error slices to `target_callers`.
+  - Raised per-task `prioritized_callers` cap (`12 -> 20`), exposed `max_test_files` on `run_closed_loop_repair()`, added `HTTP 410` to fatal provider fast-abort tokens, and fixed `_is_test_file_for_selection()` so production `src/*_spec.py` modules are not misclassified as pytest files.
+- **160-Commit `NVIDIA/SkillEvaluator` Audit & Iterative Live AI Auto-Repair Verification (`docs/evaluation.md`, `tests/test_v140_codemods_and_ai_repair.py`)**:
+  - Audited **`160` consecutive Python-modifying commits** on `NVIDIA/SkillEvaluator` (`0` crashes, `99.56%` average static AST parse coverage, `40` breaking commits / `112` findings, `0` false safe edits, **`98.55%` (`408/414`) top-20 impacted-test recall**).
+  - Ran iterative closed-loop AI auto-repair across `8` non-mechanical breaking API mutations on real `NVIDIA/SkillEvaluator` production modules with real Python 3.12 `pytest` verification: frontier reference model (`moonshotai/kimi-k3.1-pro`) improved from **`3/8` (`37.5%`, Pass@1 `12.5%`)** in Round 1 to **`5/8` (`62.5%`, Pass@1 `37.5%`)** overall and **`5/6` (`83.3%`)** on clean-baseline cases after the `v1.4.2` loop & selector fixes (`118/118` broken callers cleared, `100%` SHA-256 bit-exact rollback on failures). Local `8B` Ollama (`qwen3:8b`) verified `100%` bit-exact rollback (`0/2` on multi-file mutations due to line-quoting mismatches).
+  - Added 4 regression tests in `tests/test_v140_codemods_and_ai_repair.py`.
+
 ## 1.4.1
 
 ### Added & Fixed (Community-Driven Upgrades)

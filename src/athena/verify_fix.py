@@ -1295,12 +1295,21 @@ def verify_fix_state(
             verified_ok = True
             v_status = "verified_pass"
             v_confidence = "high" if (tests_passed and tc_passed) else ("medium" if (tests_passed or strong_tc_passed) else "low")
-            # Downgrade confidence if non-Python template/config references exist for changed breaking symbols
+            # Downgrade confidence if non-Python template/config refs or unresolved **kwargs forwarding exist
             template_refs = [
                 u
                 for u in structural.unresolved_dynamic_calls
                 if u.pattern_kind == "template_or_config_reference"
             ]
+            kwargs_refs = (
+                [
+                    u
+                    for u in structural.unresolved_dynamic_calls
+                    if u.pattern_kind == "kwargs_passthrough"
+                ]
+                if active_findings
+                else []
+            )
             if template_refs:
                 if v_confidence == "high":
                     v_confidence = "medium"
@@ -1310,6 +1319,16 @@ def verify_fix_state(
                 unverified_reasons.append(
                     f"{len(template_refs)} non-Python template/config reference(s) ({sample_refs}) "
                     "reference changed symbol(s) and are not verified by Python AST/unit tests."
+                )
+            if kwargs_refs:
+                if v_confidence == "high":
+                    v_confidence = "medium"
+                elif v_confidence == "medium":
+                    v_confidence = "low"
+                sample_kw = ", ".join(f"{u.file_path}:{u.line_number}" for u in kwargs_refs[:3])
+                unverified_reasons.append(
+                    f"{len(kwargs_refs)} unresolved **kwargs forwarding wrapper(s) ({sample_kw}) "
+                    "may forward stale keyword arguments to changed symbol(s) (review_required)."
                 )
 
     feedback_parts: list[str] = []
@@ -1380,6 +1399,7 @@ def run_closed_loop_repair(
     include_low_confidence: bool = False,
     max_iterations: int = 2,
     max_tasks: int = 10,
+    max_test_files: int = 20,
     run_typecheck: bool = True,
     run_tests: bool = True,
     rollback_on_fail: bool = True,
@@ -1527,6 +1547,7 @@ def run_closed_loop_repair(
                 target_ref="WORKING_TREE" if apply else initial_extraction.resolved_target_sha,
                 run_typecheck=run_typecheck,
                 run_tests=run_tests,
+                max_test_files=max_test_files,
                 timeout_sec=timeout_sec,
                 **reuse_kwargs,
             )
@@ -1602,6 +1623,7 @@ def run_closed_loop_repair(
                 target_ref="WORKING_TREE",
                 run_typecheck=run_typecheck,
                 run_tests=run_tests,
+                max_test_files=max_test_files,
                 timeout_sec=timeout_sec,
                 **(
                     {
@@ -1658,7 +1680,19 @@ def run_closed_loop_repair(
                 ) or ai_tasks
                 if feedback.strip():
                     cur_tasks = augment_repair_tasks_with_error_slices(
-                        repo_root, cur_ext, cur_tasks, feedback
+                        repo_root,
+                        cur_ext,
+                        cur_tasks,
+                        feedback,
+                        refresh_existing=True,
+                    )
+                else:
+                    cur_tasks = augment_repair_tasks_with_error_slices(
+                        repo_root,
+                        cur_ext,
+                        cur_tasks,
+                        "",
+                        refresh_existing=True,
                     )
 
             iter_results: list[AIProviderPatchResult] = []
@@ -1686,6 +1720,7 @@ def run_closed_loop_repair(
                     target_ref=initial_extraction.resolved_target_sha,
                     run_typecheck=False,
                     run_tests=False,
+                    max_test_files=max_test_files,
                     timeout_sec=timeout_sec,
                 )
                 iterations.append(
@@ -1718,6 +1753,7 @@ def run_closed_loop_repair(
                 target_ref="WORKING_TREE",
                 run_typecheck=run_typecheck,
                 run_tests=run_tests,
+                max_test_files=max_test_files,
                 timeout_sec=timeout_sec,
             )
             iterations.append(
@@ -1741,7 +1777,7 @@ def run_closed_loop_repair(
                 and all(
                     any(
                         tok in (tr.error_message or "")
-                        for tok in ("HTTP 401", "HTTP 403", "HTTP 404", "not found on PATH", "environment variable is not set")
+                        for tok in ("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 410", "not found on PATH", "environment variable is not set")
                     )
                     for tr in iter_results
                 )

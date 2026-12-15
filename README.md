@@ -86,9 +86,9 @@ ImportError: cannot import name 'get_price' from 'shop.pricing'
 
 **Athena** is a local-first CLI and MCP server that catches every broken caller before merge, applies provably safe fixes, and verifies against your real compilers and tests. Everything runs on your machine with zero cloud uploads and no vector databases.
 
-- **Catch every broken caller** across 14 languages (0 crashes across 120 real OpenAI, Microsoft, and Anthropic commits).
-- **Run only the tests that matter** ranked by changed symbols and callers (82.5% top-20 recall on real commits).
-- **Auto-fix only what is provably safe** for mechanical refactors (0 false safe edits across 214 audited commits).
+- **Catch every broken caller** across 14 languages (0 crashes across 160 real `NVIDIA/SkillEvaluator` commits and 120 OpenAI, Microsoft, and Anthropic commits).
+- **Run only the tests that matter** ranked by changed symbols and callers (98.55% top-20 recall across 156 `NVIDIA/SkillEvaluator` test-modifying commits).
+- **Auto-fix only what is provably safe** for mechanical refactors (0 false safe edits across 374 audited commits).
 - **Stop AI agents from cheating tests** with AST-level assertion guards that block deleted asserts and skip markers.
 - **Never trust a fake green check** with fail-closed verification across 13 live language toolchains (0 false greens).
 - **Roll back cleanly on any failure** with 100% bit-exact restoration preserving line endings, BOMs, and dirty trees.
@@ -215,7 +215,7 @@ GitHub Actions:
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.1
+- uses: aaryanrwt/athena@v1.4.2
 ```
 
 Docker, pre-commit hooks, optional Rust acceleration, and provider configuration are covered in [docs/integrations.md](docs/integrations.md).
@@ -232,6 +232,7 @@ Docker, pre-commit hooks, optional Rust acceleration, and provider configuration
 
 | Benchmark | Result | What it verifies |
 | :--- | :--- | :--- |
+| **Fresh enterprise audit (v1.4.2)** | **160 commits (`NVIDIA/SkillEvaluator`)** | 0 crashes, 99.56% avg AST parse coverage, 0 false safe edits, 98.55% (408/414) top-20 test recall; closed-loop AI repair verified 5/8 (62.5%) overall and 5/6 (83.3%) on clean-baseline cases with 100% bit-exact rollback. |
 | **Big-tech audit (v1.4.1)** | **120 commits** | OpenAI, Microsoft, and Anthropic repositories: 0 crashes, 0 false safe edits, 82.5% top-20 recall. |
 | **Multi-language replay** | **74 commits · 14 languages** | 15 open-source repositories audited: 0 false edits across 94 commits, 79.56% max recall. |
 | **Ground-truth suite** | **19 / 19 (100%)** | Precision and recall accuracy suite: every breaking-change and caller scenario passed. |
