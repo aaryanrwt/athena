@@ -63,10 +63,8 @@
 - [Quick Start](#quick-start)
 - [How It Works](#how-it-works)
 - [CI Integration](#ci-integration)
-- [Benchmarks](#benchmarks)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
-- [Star History](#star-history)
 - [License](#license)
 
 ## Overview
