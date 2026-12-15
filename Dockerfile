@@ -22,4 +22,4 @@ WORKDIR /repo
 RUN git config --global --add safe.directory '*'
 
 ENTRYPOINT ["athena"]
-CMD ["--help"]
+CMD ["mcp"]
