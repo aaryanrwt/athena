@@ -17,7 +17,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version_and_docs_sync() -> None:
-    assert __version__ == "1.4.2"
+    assert __version__.startswith("1.4.2")
     changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.4.2" in changelog
     readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")

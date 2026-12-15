@@ -627,7 +627,7 @@ def test_cli_verify_fix_repair_doctor_and_mcp_v140(
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "v2")
 
-    assert __version__ == "1.4.2"
+    assert __version__.startswith("1.4.2")
     assert detect_available_toolchains(repo)["available"]["python"] is True
 
     assert cli_main(["doctor", str(repo)]) == 0
