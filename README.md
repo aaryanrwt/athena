@@ -1,53 +1,54 @@
 <p align="center">
-  <img src="assets/banner-v4.png" alt="Athena: Local-First Git and AST Intelligence" width="100%" />
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/banner-v4.png" alt="Athena: Local-First Git and AST Intelligence" width="100%" />
 </p>
 
 <h1 align="center">Athena</h1>
 
 <p align="center">
-  <em>Your git diff says it is safe. Athena checks the callers.</em>
+  <em>Stop Claude Code and Cursor from silently breaking callers or deleting tests to fake a green build.</em>
 </p>
 
 <p align="center">
   <strong>English</strong> |
-  <a href="docs/i18n/README.zh-CN.md">简体中文</a> |
-  <a href="docs/i18n/README.hi.md">हिन्दी</a> |
-  <a href="docs/i18n/README.es.md">Español</a> |
-  <a href="docs/i18n/README.fr.md">Français</a> |
-  <a href="docs/i18n/README.ar.md">العربية</a> |
-  <a href="docs/i18n/README.pt.md">Português</a> |
-  <a href="docs/i18n/README.ru.md">Русский</a> |
-  <a href="docs/i18n/README.ja.md">日本語</a> |
-  <a href="docs/i18n/README.de.md">Deutsch</a>
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.zh-CN.md">简体中文</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.hi.md">हिन्दी</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.es.md">Español</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.fr.md">Français</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.ar.md">العربية</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.pt.md">Português</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.ru.md">Русский</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.ja.md">日本語</a> |
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/i18n/README.de.md">Deutsch</a>
 </p>
 
 <p align="center">
-  <a href="#how-it-works"><img alt="Athena: Local-First, Python and Rust, MCP Server with 18 Tools, AST and Graph across 14 Languages, Verified Fixes with 0 False Greens" src="assets/athena-pills-v2.svg" width="100%" /></a>
+  <a href="#how-it-works"><img alt="Athena: Local-First, Python and Rust, MCP Server with 18 Tools, AST and Graph across 14 Languages, Verified Fixes with 0 False Greens" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-pills-v2.svg" width="100%" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="assets/badges/ci.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="assets/badges/release.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="assets/badges/stars.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="assets/badges/activity.svg" /></a>
-  <a href="LICENSE"><img alt="License" src="assets/badges/license.svg" /></a>
+  <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/activity.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/blob/main/LICENSE"><img alt="License" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/license.svg" /></a>
   <br />
-  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="assets/badges/m8ven.svg" height="20" /></a>
-  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/m8ven.svg" height="20" /></a>
+  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/xerj.svg" height="20" /></a>
 </p>
 
 <p align="center">
   <a href="#installation"><strong>Install</strong></a> &nbsp;·&nbsp;
   <a href="#quick-start"><strong>Quick Start</strong></a> &nbsp;·&nbsp;
-  <a href="docs/cli-examples.md"><strong>CLI Reference</strong></a> &nbsp;·&nbsp;
-  <a href="docs/integrations.md"><strong>Integrations</strong></a> &nbsp;·&nbsp;
-  <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/cli-examples.md"><strong>CLI Reference</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/aaryanrwt/athena/blob/main/docs/integrations.md"><strong>Integrations</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/aaryanrwt/athena/blob/main/CONTRIBUTING.md"><strong>Contributing</strong></a>
 </p>
 
 ## Demo
 
 <p align="center">
-  <img src="assets/athena-cli-demo.gif" alt="Athena CLI 50-second live demo: breaking rename detected, fixed deterministically, and verified fail-closed" width="100%" />
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.gif" alt="Athena CLI 50-second live demo: breaking rename detected, fixed deterministically, and verified fail-closed" width="100%" />
 </p>
 
 <p align="center">
@@ -82,29 +83,40 @@ You rename one function. Your `git diff` is two lines. Three files away, product
 ImportError: cannot import name 'get_price' from 'shop.pricing'
 ```
 
-**Athena** is a local-first CLI and MCP server that catches every broken caller before merge, applies provably safe fixes, and verifies against your real compilers and tests. Everything runs on your machine with zero cloud uploads and no vector databases.
+**Athena** is a local-first MCP server and CLI guardrail for AI coding agents (Claude Code, Cursor, Claude Desktop, and VS Code). When an agent or teammate edits a function, Athena traces every broken caller across 14 languages, blocks test-weakening edits, verifies against your real compilers and tests, and rolls back bit-for-bit on any failure. Everything runs locally with zero cloud uploads and no vector databases.
 
-- **Catch every broken caller** across 14 languages (0 crashes across 160 real `NVIDIA/SkillEvaluator` commits and 120 OpenAI, Microsoft, and Anthropic commits).
-- **Run only the tests that matter** ranked by changed symbols and callers (98.55% top-20 recall across 156 `NVIDIA/SkillEvaluator` test-modifying commits).
-- **Auto-fix only what is provably safe** for mechanical refactors (0 false safe edits across 374 audited commits).
-- **Stop AI agents from cheating tests** with AST-level assertion guards that block deleted asserts and skip markers.
-- **Never trust a fake green check** with fail-closed verification across 13 live language toolchains (0 false greens).
-- **Roll back cleanly on any failure** with 100% bit-exact restoration preserving line endings, BOMs, and dirty trees.
+- **Stop agents from cheating tests:** AST-level assertion guards reject deleted asserts, deleted 0-assert smoke tests, dropped `unittest` `self.assert*` calls, and injected `skip`/`xfail` markers.
+- **Catch every broken caller:** Static AST caller tracing across 14 languages (0 crashes across 160 real `NVIDIA/SkillEvaluator` commits and 120 OpenAI, Microsoft, and Anthropic commits), plus `**kwargs` and YAML/Jinja reference warnings.
+- **Run only the tests that matter:** Ranked impacted-test selection (98.55% top-20 recall across 156 `NVIDIA/SkillEvaluator` test-modifying commits).
+- **Auto-fix only what is provably safe:** Deterministic codemods for safe renames and keyword-only migrations (0 false safe edits across 374 audited commits), with bounded AI repair for semantic refactors.
+- **Never trust a fake green check:** Strictly fail-closed verification across 13 live language toolchains (0 false greens; missing toolchains or disabled checks never pass).
+- **Roll back cleanly on any failure:** 100% bit-exact restoration preserving line endings, BOMs, and dirty working trees.
 
 ## Built for AI Coding Agents
 
-AI coding tools edit files fast, miss callers in files they never opened, and sometimes weaken tests just to report a passing run. Athena acts as a local, deterministic guardrail between your agent and your main branch.
+Drop Athena into Claude Desktop, Cursor, or Claude Code in 10 seconds with `uvx` (zero cloning, zero API keys):
+
+```json
+{
+  "mcpServers": {
+    "athena": {
+      "command": "uvx",
+      "args": ["athena-mcp", "--allowed-root", "/path/to/your/repo"]
+    }
+  }
+}
+```
 
 - **Workspace-jailed MCP server:** 18 tools, 6 resources, and 4 workflow prompts over `stdio` or loopback HTTP, with `--allowed-root` path jailing and true zero-write `--read-only` mode.
-- **Bounded semantic repair:** `athena repair` hands only affected caller slices, the full definition diff, and read-only candidate context to your active MCP client (`--provider handoff`), local Ollama models, or any OpenAI-compatible endpoint.
+- **Bounded semantic repair:** `athena repair` hands enclosing-function caller slices, the full definition diff, and read-only candidate context to your active MCP client (`--provider handoff`), local Ollama models, or any OpenAI-compatible endpoint.
 - **Fail-closed safety loop:** Every AI edit is checked for syntax errors and test-assertion weakening, verified against real compilers and tests, and rolled back bit-for-bit if verification fails.
 
 ```bash
-# Connect to Cursor, Claude Desktop, or VS Code
+# Auto-generate MCP config for Cursor, Claude Desktop, or VS Code
 athena init-mcp cursor
 
 # Run a strict read-only, workspace-jailed MCP server (zero .athena/ disk writes)
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
 ```
 
 <details>
@@ -145,12 +157,17 @@ On machines with limited GPU memory, keep detection and verification local and u
 Requires Python 3.9 or later (verified across Python 3.9 to 3.15) and Git.
 
 ```bash
-git clone https://github.com/aaryanrwt/athena.git
-cd athena
-pip install -e ".[ast]"
+# Recommended: install from PyPI with Tree-sitter AST grammars for all 14 languages
+pip install "athena-mcp[ast]"
+
+# Lightweight install (pure Python structural fallback parser)
+pip install athena-mcp
+
+# Zero-install MCP server via uvx (requires uv: https://docs.astral.sh/uv/)
+uvx athena-mcp --allowed-root /path/to/your/repo
 ```
 
-The `[ast]` extra installs Tree-sitter grammars for all 14 languages. Use `pip install -e .` for a lightweight install with a structural fallback parser. Run `athena doctor .` to confirm your environment.
+Run `athena doctor .` to confirm your environment. For local development from source: `git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`.
 
 ## Quick Start
 

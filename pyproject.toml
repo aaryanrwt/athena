@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "athena-mcp"
 dynamic = ["version"]
-description = "Athena: Local-First, Evidence-Backed Multi-Language Git & AST Change Intelligence, Breaking-Change, and Release Notes MCP Server"
+description = "Local-first MCP guardrail for AI coding agents: catches broken callers across 14 languages, blocks test-cheating edits, verifies against real compilers/tests, and rolls back bit-for-bit."
 readme = "README.md"
 license = "Apache-2.0"
 keywords = ["mcp", "git", "ast", "release-notes", "breaking-changes", "static-analysis", "github-action", "pre-commit", "code-review", "blast-radius"]

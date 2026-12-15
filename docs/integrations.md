@@ -26,12 +26,12 @@ jobs:
         with:
           fetch-depth: 0              # Athena needs history for base..head
           persist-credentials: false
-      - uses: aaryanrwt/athena@v1.4.1
+      - uses: aaryanrwt/athena@v1.4.2
 ```
 
 Inputs: `base`, `target`, `install-source` (`git` default, or `local` to install
 the checked-out ref), `ref`, `python-version`, `working-directory`,
-`comment`, `fail-on-breaking`, `github-token`. Output: `breaking-changes` (count). Install optional multi-language AST support locally with `pip install -e ".[ast]"`, set `ATHENA_TREESITTER_DISABLE=1` to force the hardened structural fallback, or set `FAST_ANYTHING_DISABLE=1` to force pure-Python execution instead of local Rust PyO3 extensions.
+`comment`, `fail-on-breaking`, `github-token`. Output: `breaking-changes` (count). Install optional multi-language AST support locally with `pip install "athena-mcp[ast]"` (or `pip install -e ".[ast]"` from source), set `ATHENA_TREESITTER_DISABLE=1` to force the hardened structural fallback, or set `FAST_ANYTHING_DISABLE=1` to force pure-Python execution instead of local Rust PyO3 extensions.
 
 ### `pull_request` vs `pull_request_target`
 
