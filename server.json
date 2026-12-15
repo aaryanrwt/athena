@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.aaryanrwt/athena",
+  "title": "Athena",
+  "description": "Local-first MCP guardrail: catches broken callers across 14 languages and blocks test-cheating.",
+  "repository": {
+    "url": "https://github.com/aaryanrwt/athena",
+    "source": "github"
+  },
+  "version": "1.4.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "athena-mcp",
+      "version": "1.4.2",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

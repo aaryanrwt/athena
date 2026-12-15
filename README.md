@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.aaryanrwt/athena -->
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/banner-v4.png" alt="Athena: Local-First Git and AST Intelligence" width="100%" />
 </p>
