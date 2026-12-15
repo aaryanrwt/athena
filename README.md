@@ -92,6 +92,11 @@ ImportError: cannot import name 'get_price' from 'shop.pricing'
 - **Never trust a fake green check:** Strictly fail-closed verification across 13 live language toolchains (0 false greens; missing toolchains or disabled checks never pass).
 - **Roll back cleanly on any failure:** 100% bit-exact restoration preserving line endings, BOMs, and dirty working trees.
 
+**Real-world catches (verified on public open-source repos):**
+
+- **`openai/openai-agents-python@0d4a52b56`:** Removing `usage_delta` left **13 broken call sites across 4 files** (`run.py`, `agent_runner_helpers.py`, `run_loop.py`, `test_usage.py`). Athena pinpointed all 13 callers, cleared 13/13 AST call sites, caught a remaining behavioral test failure via `verify-fix`, and rolled every byte back cleanly.
+- **`NVIDIA/SkillEvaluator` (160 consecutive commits):** **0 crashes**, **99.56%** avg AST parse coverage, **0 false safe edits**, **98.55% (408/414)** top-20 impacted-test recall, and **5/6 (83.3%)** clean-baseline closed-loop AI repairs verified green with **100%** bit-exact rollback on failures. See [docs/evaluation.md](docs/evaluation.md).
+
 ## Built for AI Coding Agents
 
 Drop Athena into Claude Desktop, Cursor, or Claude Code in 10 seconds with `uvx` (zero cloning, zero API keys):
@@ -176,9 +181,9 @@ Run `athena doctor .` to confirm your environment. For local development from so
 athena map .
 athena graph . --query "auth"
 
-# Detect breaking changes and affected callers
+# Detect breaking changes, affected callers, and generate a static HTML blast-radius map
 athena check --staged
-athena breaking-changes . --base main --target HEAD
+athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
 
 # Preview deterministic fixes and find impacted tests
 athena fix . --base main --target HEAD --format diff
