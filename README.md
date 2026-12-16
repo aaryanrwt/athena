@@ -29,6 +29,7 @@
 
 <p align="center">
   <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://github.com/marketplace/actions/athena-breaking-change-audit"><img alt="GitHub Marketplace" src="https://img.shields.io/badge/marketplace-athena--action-111827?style=flat-square&logo=githubactions&logoColor=white" /></a>
   <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
   <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
   <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
@@ -232,7 +233,7 @@ The full reference for all 21 subcommands is in [docs/cli-examples.md](docs/cli-
 
 ## CI Integration
 
-GitHub Actions:
+GitHub Actions (live on [GitHub Marketplace](https://github.com/marketplace/actions/athena-breaking-change-audit)):
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
