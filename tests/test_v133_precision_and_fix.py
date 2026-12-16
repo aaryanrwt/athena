@@ -752,3 +752,33 @@ def test_go_package_qualified_rename_requires_review(tmp_path: Path) -> None:
     assert patch.file_path == "main.go"
     assert patch.applicability == "review_required"
     assert "prices.Twice(3)" in patch.unified_diff
+
+
+def test_rust_public_signature_change_requires_review(tmp_path: Path) -> None:
+    repo = tmp_path / "rust_signature"
+    _init_repo(repo)
+    src = repo / "src"
+    src.mkdir()
+    api = src / "prices.rs"
+    api.write_text("pub fn total(price: u32) -> u32 { price }\n", encoding="utf-8")
+    (src / "main.rs").write_text(
+        "mod prices;\nfn main() {\n    let _ = prices::total(5);\n}\n", encoding="utf-8"
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "Add price calculation and caller")
+    api.write_text("pub fn total(price: u32, count: u32) -> u32 { price * count }\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "Require a quantity")
+
+    report = run_breaking_change_detection(str(repo), base_ref="HEAD~1", target_ref="HEAD", use_llm=False)
+    assert report.status == "ok"
+    finding = next(f for f in report.potential_breaking_changes if f.affected_symbol == "total")
+    assert finding.change_kind == "signature_changed"
+    assert [(c.caller_file, c.line_number) for c in finding.affected_callers] == [("src/main.rs", 3)]
+
+    plan = generate_fix_plan(repo, base_ref="HEAD~1", target_ref="HEAD", apply=False)
+    assert plan.status == "ok"
+    (patch,) = [p for p in plan.patches if p.symbol_name == "total"]
+    assert patch.category == "migration_guide"
+    assert patch.applicability == "review_required"
+    assert "src/main.rs:3" in patch.summary
+    assert plan.safe_patches_count == 0
