@@ -289,6 +289,8 @@ def _is_test_file_for_selection(rel: str) -> bool:
         return False
     parts = [p for p in low.split("/") if p]
     base = parts[-1] if parts else ""
+    if base == "conftest.py":  # Pytest configuration, not a test target.
+        return False
     dir_parts = parts[:-1]
 
     wrapped = f"/{low}"

@@ -1536,3 +1536,21 @@ def test_release_output_blocks_metadata_races_and_hardlink_mutation(tmp_path: Pa
     assert linked.read_text(encoding="utf-8") != "outside remains intact"
 
 
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("src/pkg/api_spec.py", False),
+        ("src/pkg/tests/api_spec.py", True),
+        ("tests/conftest.py", False),
+        (r"tests\unit\conftest.py", False),
+        ("tests/test_conftest.py", True),
+        ("tests/fixtures/sample.py", False),
+        ("tests/fixtures/sample_test.py", True),
+        ("pkg/foo_test.go", True),
+        ("src/foo.spec.ts", True),
+    ],
+)
+def test_test_selection_paths(path: str, expected: bool) -> None:
+    from athena.test_selector import _is_test_file_for_selection
+
+    assert _is_test_file_for_selection(path) is expected
