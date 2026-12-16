@@ -115,3 +115,18 @@ If `ANTHROPIC_BASE_URL` points to an unreachable local proxy (for example `http:
 2. Tag a release (for example `v1.4.1`) and move a major tag (`v1`) to it.
 3. On the release page choose *Publish this Action to the GitHub Marketplace*,
    pick a category, and accept the Marketplace developer agreement.
+
+
+## Troubleshooting and FAQ
+
+### Webhook events are not reaching Athena
+- Verify the webhook URL is publicly reachable over HTTPS and points to the `/webhook` endpoint.
+- Confirm the `GITHUB_WEBHOOK_SECRET` environment variable matches the secret configured in your GitHub App settings.
+- Check the **Recent Deliveries** tab in your GitHub App webhook settings for non-`2xx` responses or payload signature errors.
+
+### GitHub App authentication fails
+- Ensure `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set and that the private key preserves newlines (or is properly base64-decoded if encoded).
+- Confirm the app is installed on the target repository or organization with the required permissions.
+
+### Can I test integrations locally without deploying?
+- Yes. Use a tunnel tool (such as `ngrok` or `cloudflared`) to forward a public HTTPS URL to your local Athena server port and set that URL as your GitHub App webhook endpoint.
