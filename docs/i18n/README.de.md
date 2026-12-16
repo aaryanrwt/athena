@@ -53,13 +53,20 @@ Alles läuft lokal auf deinem Rechner. Keine Cloud-Uploads und keine Vektordaten
 
 ## Installation
 
-Erfordert Python 3.9 oder neuer und Git.
+Erfordert Python 3.9 oder neuer (geprüft mit Python 3.9 bis 3.15) und Git.
 
 ```bash
-git clone https://github.com/aaryanrwt/athena.git
-cd athena
-pip install -e ".[ast]"
+# Empfohlen: Installation von PyPI mit Tree-sitter-AST-Grammatiken für alle 14 Sprachen
+pip install "athena-mcp[ast]"
+
+# Schlanke Installation (strukturbasierter Fallback-Parser in reinem Python)
+pip install athena-mcp
+
+# MCP-Server ohne Installation über uvx (benötigt uv: https://docs.astral.sh/uv/)
+uvx athena-mcp --allowed-root /path/to/your/repo
 ```
+
+Mit `athena doctor .` prüfst du deine Umgebung. Für die lokale Entwicklung aus dem Quellcode: `git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`.
 
 ## Schnellstart
 
@@ -100,10 +107,26 @@ athena repair . --base main --target WORKING_TREE --provider openai-compat \
 
 ## MCP- und CI-Integration
 
+Binde Athena in 10 Sekunden mit `uvx` in Claude Desktop, Cursor oder Claude Code ein (ohne Klonen, ohne API-Schlüssel):
+
+```json
+{
+  "mcpServers": {
+    "athena": {
+      "command": "uvx",
+      "args": ["athena-mcp", "--allowed-root", "/path/to/your/repo"]
+    }
+  }
+}
+```
+
 Athena stellt 18 MCP-Tools, 6 Ressourcen und 4 Workflow-Prompts über `stdio` oder lokales HTTP bereit.
 
 ```bash
+# MCP-Konfiguration für Cursor, Claude Desktop oder VS Code erzeugen
 athena init-mcp cursor
+
+# Streng schreibgeschützter MCP-Server, auf den Arbeitsbereich beschränkt (keine Schreibzugriffe auf .athena/)
 athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
 ```
 
@@ -111,7 +134,7 @@ athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.1
+- uses: aaryanrwt/athena@v1.4.2
 ```
 
 ## Benchmarks
