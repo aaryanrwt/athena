@@ -8,7 +8,7 @@ from typing import Any
 
 from athena.security import AthenaValidationError, WINDOWS_RESERVED_NAMES, write_text_safely
 
-CLIENTS = ("claude-desktop", "cursor", "vscode", "claude-code")
+CLIENTS = ("claude-desktop", "cursor", "vscode", "claude-code", "zed")
 
 _SERVER_COMMAND = "athena"
 _SERVER_ARGS = ["mcp"]
@@ -69,6 +69,8 @@ def build_mcp_config(client: str, allowed_root: str | Path | None = None) -> dic
     """Return the JSON-serializable MCP configuration for a supported client."""
     if client == "claude-code":
         return build_claude_code_config(allowed_root)
+    if client == "zed":
+        return {"context_servers": {"athena": {"command": "uvx", "args": ["athena-mcp", "--allowed-root", _claude_code_root(allowed_root)]}}}
     if client in ("claude-desktop", "cursor"):
         return {"mcpServers": {"athena": {"command": _SERVER_COMMAND, "args": list(_SERVER_ARGS)}}}
     if client == "vscode":

@@ -527,7 +527,7 @@ def main(argv: list[str] | None = None) -> int:
             elif args.client == "claude-code":
                 print(render_claude_code_setup(args.allowed_root), end="")
             else:
-                print(render_mcp_config(args.client), end="")
+                print(render_mcp_config(args.client, args.allowed_root), end="")
             return 0
         except AthenaValidationError as exc:
             print(json.dumps({"status": "error", "error_code": exc.code, "error_message": exc.message}, indent=2))
