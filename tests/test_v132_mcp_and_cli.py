@@ -483,6 +483,30 @@ def test_mcp_resources_prompts_toolsets_titles_and_transport_guards(
         asyncio.run(_http_check())
 
 
+@pytest.mark.parametrize("valid_repo", [True, False])
+def test_doctor_json_contract(
+    sample_repo: Path,
+    tmp_path: Path,
+    valid_repo: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    monkeypatch.chdir(sample_repo if valid_repo else tmp_path)
+    monkeypatch.setattr("athena.ai_providers.httpx", None)
+    secret = "synthetic-doctor-key"
+    monkeypatch.setenv("ATHENA_AI_API_KEY", secret)
+
+    code = cli_main(["doctor", ".", "--format", "json"])
+    captured = capsys.readouterr()
+    assert secret not in captured.out + captured.err
+    doc = json.loads(captured.out)
+    assert {"athena_version", "python", "git", "treesitter", "mcp", "ai_providers", "repository"} <= doc.keys()
+    assert doc["repository"]["is_valid_git_repo"] is valid_repo
+    assert doc["status"] == ("ok" if valid_repo else "error")
+    assert code == (0 if valid_repo else 1)
+
+
 def test_cli_doctor_and_scoped_stdio_session(
     sample_repo: Path,
     capsys: pytest.CaptureFixture[str],

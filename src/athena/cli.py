@@ -86,7 +86,7 @@ def _run_doctor(repo_path: str, cache_dir: str | None) -> dict[str, object]:
         graph_file_exists = (detected_root / ".athena" / "graph.json").is_file()
 
     python_supported = sys.version_info >= (3, 9)
-    runtime_ok = python_supported and git_ok
+    runtime_ok = python_supported and git_ok and repo_diag.get("is_valid_git_repo")
     return {
         "status": "ok" if runtime_ok else "error",
         "athena_version": __version__,
@@ -326,6 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     # doctor command (v1.3.2+)
     p_doc = sub.add_parser("doctor", help="Check Python, Git, MCP SDK, Rust kernel, Tree-sitter, cache, and repo readiness")
     p_doc.add_argument("repo_path", nargs="?", default=".", help="Optional local repository path to inspect (default: .)")
+
+    p_doc.add_argument("--format", choices=["json"], default="json", help="Output format (default: json)")
 
     # fix command (v1.3.3)
     p_fix = sub.add_parser("fix", help="Generate deterministic remediation patches and unified diffs (dry-run default)")
