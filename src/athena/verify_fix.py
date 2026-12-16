@@ -32,6 +32,7 @@ from athena.ai_providers import (
     extract_error_file_locations,
     invoke_ai_provider_for_task,
     resolve_ai_provider,
+    verify_context_slices_fresh,
 )
 from athena.ast_analyzer import run_structural_code_analysis
 from athena.evidence_store import truncate_head_tail
@@ -1695,6 +1696,7 @@ def run_closed_loop_repair(
                         refresh_existing=True,
                     )
 
+            verify_context_slices_fresh(repo_root, cur_tasks)
             iter_results: list[AIProviderPatchResult] = []
             iter_patches: list[FixPatch] = []
             for task in cur_tasks:

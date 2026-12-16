@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import socket
@@ -2662,3 +2663,170 @@ def test_guard_preserves_comparisons_and_visible_failures() -> None:
         wrapped = f"try:\n    {original}\n{clause}:\n    pass"
         assert validate(original, wrapped) is not None
     assert validate(original, f"try:\n    {original}\nexcept Exception:\n    raise") is None
+
+
+def test_context_slice_sha256_fresh_dispatch_and_fail_closed_on_disk_edit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #33: slices record disk SHA-256 and fail closed before LLM dispatch if file drifts."""
+    from athena.ai_providers import (
+        AIProviderStatus,
+        StaleContextSliceError,
+        augment_repair_tasks_with_error_slices,
+        verify_context_slices_fresh,
+    )
+
+    repo = tmp_path / "sha256_slice_repo"
+    _init_repo(repo)
+    (repo / "api.py").write_text("def greet(name: str) -> str:\n    return f'hi {name}'\n", encoding="utf-8")
+    (repo / "caller.py").write_text("from api import greet\n\ndef run() -> str:\n    return greet('a')\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+
+    (repo / "api.py").write_text(
+        "def greet(name: str, formal: bool) -> str:\n    return f'hi {name}'\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    ext = extract_revision_range_data(repo, base_ref="v1", target_ref="WORKING_TREE", max_commits=20)
+    struct = run_structural_code_analysis(ext)
+    plan = generate_fix_plan(repo, ext, struct, apply=False)
+    tasks = build_ai_repair_tasks(repo, ext, struct, plan, max_tasks=4, skip_mechanically_handled=False)
+    assert tasks and tasks[0].target_callers
+
+    caller_path = repo / "caller.py"
+    expected_sha = hashlib.sha256(caller_path.read_bytes()).hexdigest()
+    assert tasks[0].target_callers[0].source_sha256 == expected_sha
+    assert verify_context_slices_fresh(repo, tasks) == ["caller.py"]
+
+    dispatched: list[str] = []
+    monkeypatch.setattr(
+        "athena.ai_providers.resolve_ai_provider",
+        lambda provider, **kw: AIProviderStatus(
+            provider="anthropic",
+            available=True,
+            transport="http",
+            detail="stub",
+            default_model="claude-test",
+        ),
+    )
+
+    def _fake_anthropic(prompt: str, model: str, **kw):
+        dispatched.append(prompt)
+        return json.dumps({"summary": "ok", "edits": []}), None
+
+    monkeypatch.setattr("athena.ai_providers._invoke_anthropic_repair", _fake_anthropic)
+
+    # 1. Fresh slice passes validation and dispatches normally
+    res_ok = invoke_ai_provider_for_task(repo, tasks[0], provider="anthropic")
+    assert res_ok.status == "no_edits"
+    assert len(dispatched) == 1
+
+    # 2. Modifying caller.py on disk without refreshing fails closed before dispatching
+    caller_path.write_text("from api import greet\n\ndef run() -> str:\n    return greet('edited')\n", encoding="utf-8")
+    with pytest.raises(StaleContextSliceError) as exc_info:
+        verify_context_slices_fresh(repo, tasks)
+    assert exc_info.value.code == "stale_context_slice"
+    assert "caller.py" in exc_info.value.drifted_files
+    assert "caller.py" in str(exc_info.value)
+
+    with pytest.raises(StaleContextSliceError):
+        invoke_ai_provider_for_task(repo, tasks[0], provider="anthropic")
+    assert len(dispatched) == 1, "stale slice must not dispatch a prompt to the provider"
+
+    # 3. Refreshing slices updates source_sha256 and passes validation
+    refreshed = augment_repair_tasks_with_error_slices(
+        repo,
+        ext,
+        tasks,
+        "",
+        refresh_existing=True,
+    )
+    new_sha = hashlib.sha256(caller_path.read_bytes()).hexdigest()
+    assert new_sha != expected_sha
+    assert refreshed[0].target_callers[0].source_sha256 == new_sha
+    assert "edited" in refreshed[0].target_callers[0].context_window
+    assert verify_context_slices_fresh(repo, refreshed) == ["caller.py"]
+
+    res_refreshed = invoke_ai_provider_for_task(repo, refreshed[0], provider="anthropic")
+    assert res_refreshed.status == "no_edits"
+    assert len(dispatched) == 2
+
+
+def test_closed_loop_repair_fails_closed_on_stale_context_slice(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #33: run_closed_loop_repair returns structured stale_context_slice failure without LLM call."""
+    from athena.ai_providers import AIProviderStatus, AIRepairTask, CallerContextSlice
+
+    repo = tmp_path / "closed_loop_stale_repo"
+    _init_repo(repo)
+    caller = repo / "caller.py"
+    caller.write_text("x = 1\n", encoding="utf-8")
+    (repo / "api.py").write_text("def f(a):\n    return a\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v1")
+    _git(repo, "tag", "v1")
+    (repo / "api.py").write_text("def f(a, b):\n    return a + b\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "v2")
+
+    stale_task = AIRepairTask(
+        task_id="task_001",
+        finding_id="f1",
+        symbol_name="f",
+        change_kind="signature_changed",
+        definition_file="api.py",
+        allowed_files=["caller.py"],
+        target_callers=[
+            CallerContextSlice(
+                file_path="caller.py",
+                line_number=1,
+                snippet="x = 1",
+                start_line=1,
+                end_line=1,
+                context_window="L1: x = 1",
+                source_sha256="0" * 64,
+            )
+        ],
+        instructions="fix",
+    )
+
+    monkeypatch.setattr(
+        "athena.verify_fix.resolve_ai_provider",
+        lambda *a, **kw: AIProviderStatus(
+            provider="anthropic",
+            available=True,
+            transport="http",
+            detail="stub",
+            default_model="claude-test",
+        ),
+    )
+    monkeypatch.setattr("athena.verify_fix.build_ai_repair_tasks", lambda *a, **kw: [stale_task])
+    called = 0
+
+    def _never_called(*a, **kw):
+        nonlocal called
+        called += 1
+        raise AssertionError("provider should not be called for stale slices")
+
+    monkeypatch.setattr("athena.verify_fix.invoke_ai_provider_for_task", _never_called)
+
+    report = run_closed_loop_repair(
+        repo,
+        base_ref="v1",
+        target_ref="WORKING_TREE",
+        provider="anthropic",
+        apply=False,
+        run_typecheck=False,
+        run_tests=False,
+    )
+    assert report.status == "error"
+    assert report.error_code == "stale_context_slice"
+    assert "caller.py" in (report.error_message or "")
+    assert called == 0
