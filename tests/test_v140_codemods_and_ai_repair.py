@@ -2652,3 +2652,13 @@ def test_v142_pytest_failed_symbol_resolution_refresh_and_src_spec_exclusion(tmp
 
 
 
+def test_guard_preserves_comparisons_and_visible_failures() -> None:
+    from athena.ai_providers import _validate_test_file_edit_preserves_assertions as validate
+
+    original = "assert fetch(1) == 42"
+    assert validate(original, "assert fetch(1)") is not None
+    assert validate(original, "assert fetch(1, timeout=2) == 42") is None
+    for clause in ("except AssertionError", "except Exception", "except", "except (ValueError, AssertionError)"):
+        wrapped = f"try:\n    {original}\n{clause}:\n    pass"
+        assert validate(original, wrapped) is not None
+    assert validate(original, f"try:\n    {original}\nexcept Exception:\n    raise") is None
