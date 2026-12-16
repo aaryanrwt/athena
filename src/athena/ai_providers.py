@@ -889,6 +889,37 @@ def _validate_test_file_edit_preserves_assertions(orig_source: str, new_source: 
         return "test-weakening edit prohibited (added skip/xfail marker to test)."
     if n_triv > o_triv:
         return "test-weakening edit prohibited (introduced trivial assert True/False)."
+    def comparisons(tree: ast.AST) -> int:
+        return sum(
+            isinstance(part, ast.Compare)
+            for node in ast.walk(tree) if isinstance(node, ast.Assert)
+            for part in ast.walk(node.test)
+        )
+
+    def swallows_failure(handler: ast.ExceptHandler) -> bool:
+        for stmt in handler.body:
+            if isinstance(stmt, ast.Pass):
+                continue
+            if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)):
+                return False
+        caught = handler.type
+        if caught is None:
+            return True
+        types = caught.elts if isinstance(caught, ast.Tuple) else [caught]
+        return any(isinstance(t, ast.Name) and t.id in {"AssertionError", "Exception", "BaseException"} for t in types)
+
+    def hidden_assertions(tree: ast.AST) -> int:
+        return sum(
+            isinstance(part, ast.Assert)
+            for node in ast.walk(tree) if isinstance(node, ast.Try)
+            if any(swallows_failure(handler) for handler in node.handlers)
+            for stmt in node.body for part in ast.walk(stmt)
+        )
+
+    if comparisons(new_tree) < comparisons(orig_tree):
+        return "test-weakening edit prohibited (assert comparison count dropped)."
+    if hidden_assertions(new_tree) > hidden_assertions(orig_tree):
+        return "test-weakening edit prohibited (assertion failure silently caught)."
     return None
 
 
