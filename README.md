@@ -180,6 +180,11 @@ Run `athena doctor .` to confirm your environment. For local development from so
 
 ## Quick Start
 
+Run these commands from the root of a Git repository after [installing the CLI](#installation).
+The `uvx` MCP setup above launches the server on demand; it does not put `athena` on your PATH.
+To try the repository map without a separate CLI installation, run
+`uvx --from athena-mcp athena map .` from the repository root.
+
 ```bash
 # Map the repository and query the code graph
 athena map .
