@@ -29,7 +29,14 @@ from athena.mcp_server import (
     run_mcp_server,
     run_mcp_stdio_server,
 )
-from athena.mcp_config import CLIENTS, render_claude_code_setup, render_mcp_config, write_mcp_config
+from athena.mcp_config import (
+    CLIENTS,
+    _validate_output_path,
+    render_claude_code_setup,
+    render_mcp_config,
+    write_claude_code_hook_config,
+    write_mcp_config,
+)
 from athena.remediation import generate_fix_plan
 from athena.sarif import breaking_report_to_sarif
 from athena.security import (
@@ -283,6 +290,16 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--write", action="store_true", help="Write the config to --path instead of printing it")
     p_init.add_argument("--path", default=None, help="Explicit target file path (required with --write)")
     p_init.add_argument("--force", action="store_true", help="Allow overwriting an existing --path file")
+    p_init.add_argument(
+        "--with-hook",
+        action="store_true",
+        help="Include a Claude Code PreToolUse hook (.claude/settings.json) that gates git commit/push with athena check --staged",
+    )
+    p_init.add_argument(
+        "--hook-path",
+        default=None,
+        help="Explicit target path for the PreToolUse hook JSON when using --write --with-hook (default: <path-dir>/.claude/settings.json)",
+    )
 
     # check command (pre-commit)
     p_chk = sub.add_parser("check", help="Deterministic breaking-change gate for pre-commit")
@@ -515,17 +532,44 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "init-mcp":
         try:
+            with_hook = bool(args.with_hook or args.hook_path)
+            if with_hook and args.client != "claude-code":
+                print(json.dumps({
+                    "status": "error",
+                    "error_code": "HOOK_UNSUPPORTED_CLIENT",
+                    "error_message": "--with-hook is only supported for the 'claude-code' client.",
+                }, indent=2))
+                return 1
+            if args.hook_path and not args.write:
+                print(json.dumps({"status": "error", "error_code": "WRITE_REQUIRED",
+                                  "error_message": "--hook-path requires --write."}, indent=2))
+                return 2
             if args.write:
                 if not args.path:
                     print(json.dumps({"status": "error", "error_code": "PATH_REQUIRED",
                                       "error_message": "--write requires an explicit --path <file>."}, indent=2))
                     return 2
-                written = write_mcp_config(
-                    args.client, args.path, force=args.force, allowed_root=args.allowed_root
-                )
-                print(json.dumps({"status": "ok", "client": args.client, "written_to": str(written)}, indent=2))
+                if with_hook:
+                    mcp_resolved = _validate_output_path(args.path, force=args.force)
+                    hook_target = args.hook_path or str(mcp_resolved.parent / ".claude" / "settings.json")
+                    _validate_output_path(hook_target, force=args.force)
+                    written = write_mcp_config(
+                        args.client, args.path, force=args.force, allowed_root=args.allowed_root
+                    )
+                    hook_written = write_claude_code_hook_config(hook_target, force=args.force)
+                    print(json.dumps({
+                        "status": "ok",
+                        "client": args.client,
+                        "written_to": str(written),
+                        "hook_written_to": str(hook_written),
+                    }, indent=2))
+                else:
+                    written = write_mcp_config(
+                        args.client, args.path, force=args.force, allowed_root=args.allowed_root
+                    )
+                    print(json.dumps({"status": "ok", "client": args.client, "written_to": str(written)}, indent=2))
             elif args.client == "claude-code":
-                print(render_claude_code_setup(args.allowed_root), end="")
+                print(render_claude_code_setup(args.allowed_root, with_hook=with_hook), end="")
             else:
                 print(render_mcp_config(args.client, args.allowed_root), end="")
             return 0
