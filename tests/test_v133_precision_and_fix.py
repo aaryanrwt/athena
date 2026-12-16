@@ -723,3 +723,32 @@ def test_real_world_optional_params_pep585_java_cpp_swift_precision(tmp_path: Pa
     cg = build_code_graph(repo, persist=False, use_cache=False)
     swift_nodes = [n for n in cg.nodes if n.language == "swift"]
     assert any(n.label == "configureHTTPServerPipeline" for n in swift_nodes)
+
+
+def test_go_package_qualified_rename_requires_review(tmp_path: Path) -> None:
+    repo = tmp_path / "go_rename"
+    _init_repo(repo)
+    (repo / "go.mod").write_text("module example.org/shop\n", encoding="utf-8")
+    (repo / "prices").mkdir()
+    api = repo / "prices" / "prices.go"
+    api.write_text("package prices\nfunc Double(n int) int { return n * 2 }\n", encoding="utf-8")
+    (repo / "main.go").write_text(
+        'package main\nimport "example.org/shop/prices"\nfunc main() { println(prices.Double(3)) }\n',
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "Add prices package and caller")
+    api.write_text("package prices\nfunc Twice(n int) int { return n * 2 }\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "Rename Double to Twice")
+
+    report = run_breaking_change_detection(str(repo), base_ref="HEAD~1", target_ref="HEAD", use_llm=False)
+    assert report.status == "ok"
+    finding = next(f for f in report.potential_breaking_changes if f.affected_symbol == "Double")
+    assert [(c.caller_file, c.line_number) for c in finding.affected_callers] == [("main.go", 3)]
+
+    plan = generate_fix_plan(repo, base_ref="HEAD~1", target_ref="HEAD", apply=False)
+    assert plan.status == "ok"
+    (patch,) = [p for p in plan.patches if p.category == "caller_update"]
+    assert patch.file_path == "main.go"
+    assert patch.applicability == "review_required"
+    assert "prices.Twice(3)" in patch.unified_diff
