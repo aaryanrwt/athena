@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="../../assets/banner-v4.png" alt="Athena: Lokale Git- und AST-Intelligenz" width="100%" />
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/banner-v4.png" alt="Athena: Local-First Git- und AST-Intelligenz" width="100%" />
 </p>
 
 <h1 align="center">Athena</h1>
 
 <p align="center">
-  <em>Dein git diff sagt, es ist sicher. Athena prüft alle Aufrufer.</em>
+  <em>Verhindere, dass Claude Code und Cursor stillschweigend Aufrufer brechen oder Tests löschen, um einen grünen Build vorzutäuschen.</em>
 </p>
 
 <p align="center">
@@ -22,92 +22,58 @@
 </p>
 
 <p align="center">
-  <a href="#funktionsweise"><img alt="Athena Funktionsübersicht" src="../../assets/athena-pills-v2.svg" width="100%" /></a>
+  <a href="#so-funktioniert-es"><img alt="Athena Übersicht" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-pills-v2.svg" width="100%" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="../../assets/badges/ci.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="../../assets/badges/release.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="../../assets/badges/stars.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="../../assets/badges/activity.svg" /></a>
-  <a href="../../LICENSE"><img alt="License" src="../../assets/badges/license.svg" /></a>
+  <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/activity.svg" /></a>
+  <a href="../../LICENSE"><img alt="License" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/license.svg" /></a>
   <br />
-  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="../../assets/badges/m8ven.svg" height="20" /></a>
-  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="../../assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/m8ven.svg" height="20" /></a>
+  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://glama.ai/mcp/servers/aaryanrwt/athena"><img alt="Glama MCP Score" src="https://glama.ai/mcp/servers/aaryanrwt/athena/badges/score.svg" height="20" /></a>
+</p>
+
+## Demo
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.gif" alt="50-sekündige Live-Demo der Athena CLI" width="100%" />
 </p>
 
 ## Überblick
 
-Athena ist eine lokale CLI und ein MCP-Server, der inkompatible API-Änderungen erkennt, bevor sie den Main-Branch erreichen. Er erfasst jeden betroffenen Aufrufer, wendet sichere deterministische Fixes bei eindeutiger Absicht an und verifiziert das Ergebnis mit echten Compilern und Testsuiten. Bei semantischen Änderungen übergibt Athena begrenzten Kontext an ein KI-Modell und führt bei fehlgeschlagener Prüfung ein bitgenaues Rollback durch.
+Du benennst eine Funktion um. Dein `git diff` hat zwei Zeilen. Drei Dateien weiter bricht die Produktion.
 
-Alles läuft lokal auf deinem Rechner. Keine Cloud-Uploads und keine Vektordatenbanken.
-
-**Kernfunktionen**
-
-- **Erkennung von Breaking Changes** in 14 Sprachen per Python `ast` und Tree-sitter mit vollständigem Aufrufer-Radius.
-- **Auswahl betroffener Tests**, priorisiert nach geänderten Symbolen und Aufrufern.
-- **Deterministische Fixes** für mechanische Refactorings mit null Fehlbearbeitungen in realen Replays.
-- **KI-gestützte Reparatur** über lokales Ollama, beliebige OpenAI-kompatible HTTP-Endpunkte oder schlüsselfreies MCP-`handoff`.
-- **Fail-Closed-Verifikation**, die nur bei tatsächlich ausgeführten und bestandenen Checks Grün meldet.
-- **Bitgenaues Rollback**, das Zeilenenden, BOMs und ungespeicherte lokale Arbeit bewahrt.
-
-## Installation
-
-Erfordert Python 3.9 oder neuer (geprüft mit Python 3.9 bis 3.15) und Git.
-
-```bash
-# Empfohlen: Installation von PyPI mit Tree-sitter-AST-Grammatiken für alle 14 Sprachen
-pip install "athena-mcp[ast]"
-
-# Schlanke Installation (strukturbasierter Fallback-Parser in reinem Python)
-pip install athena-mcp
-
-# MCP-Server ohne Installation über uvx (benötigt uv: https://docs.astral.sh/uv/)
-uvx athena-mcp --allowed-root /path/to/your/repo
+```diff
+# shop/pricing.py (sieht im Code-Review harmlos aus)
+- def get_price(item: str, qty: int) -> float:
++ def fetch_price(item: str, qty: int) -> float:
 ```
 
-Mit `athena doctor .` prüfst du deine Umgebung. Für die lokale Entwicklung aus dem Quellcode: `git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`.
-
-## Schnellstart
-
-```bash
-athena map .
-athena graph . --query "auth"
-athena check --staged
-athena breaking-changes . --base main --target HEAD
-athena fix . --base main --target HEAD --format diff
-athena affected-tests . --base main --target HEAD
-athena verify-fix . --base main --target WORKING_TREE
+```text
+# shop/cart.py (nie geöffnet, stürzt zur Laufzeit ab)
+ImportError: cannot import name 'get_price' from 'shop.pricing'
 ```
 
-## Funktionsweise
+**Athena** ist ein Local-First MCP-Server und CLI-Guardrail für KI-Coding-Agenten (Claude Code, Cursor, Claude Desktop und VS Code). Es findet jeden kaputten Aufrufer über 14 Sprachen hinweg, blockiert geschwächte Tests, verifiziert gegen echte Compiler und Tests und setzt bei Fehlern 100% bitgenau zurück. Alles läuft lokal ohne Cloud-Uploads.
 
-```mermaid
-flowchart LR
-    Map["Karte und Graph"] --> Detect["Brüche erkennen"]
-    Detect --> Fix["Fix oder KI-Reparatur"]
-    Fix --> Verify["Prüfen oder Rollback"]
-```
+- **Stoppt Test-Trickserei:** AST-Guards lehnen gelöschte `assert`, entfernte 0-Assert-Smoke-Tests (`def test_*`), fehlende `unittest` `self.assert*`-Aufrufe und `skip`/`xfail`-Marker ab.
+- **Erkennt jeden kaputten Aufrufer:** Statisches AST-Tracing in 14 Sprachen (0 Abstürze über 160 echte `NVIDIA/SkillEvaluator`-Commits und 120 OpenAI/Microsoft/Anthropic-Commits), plus Warnungen für `**kwargs` und YAML/Jinja.
+- **Führt nur relevante Tests aus:** 98,55% (408/414) Top-20-Recall über 156 `NVIDIA/SkillEvaluator`-Commits.
+- **Korrigiert nur beweisbar Sicheres:** Deterministische Codemods (0 falsche Auto-Edits in 374 Commits) und begrenzte KI-Reparatur.
+- **Fail-Closed-Verifikation & 100% bitgenauer Rollback:** 0 falsche Grüns in 13 echten Toolchains.
 
-1. **Kartieren.** `athena map` und `athena graph` indexieren Exporte und Aufrufstellen in `.athena/graph.json`.
-2. **Erkennen.** `athena breaking-changes` findet entfernte Symbole, neue Pflichtparameter, veraltete Python-Imports sowie YAML/Jinja-Template-Referenzen (`.yml`, `.yaml`, `.j2`, `.jinja`, `.jinja2`).
-3. **Beheben.** `athena fix` wendet nur nachweislich sichere Patches an; schlägt ein mechanischer Fix fehl, wird er zurückgerollt und an die KI übergeben.
-4. **Verifizieren.** `athena verify-fix` führt echte Toolchains (`pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) aus und meldet niemals falsch-positiv Grün.
+**Verifizierte Praxisbeispiele:**
+- **`openai/openai-agents-python@0d4a52b56`:** Das Entfernen von `usage_delta` hinterließ **13 kaputte Aufrufstellen in 4 Dateien**. Athena fand alle 13, behob 13/13 AST-Stellen, erkannte den verbleibenden Testfehler und setzte jedes Byte sauber zurück.
+- **`NVIDIA/SkillEvaluator` (160 Commits):** **0 Abstürze**, **99,56%** AST-Abdeckung, **0 falsche Auto-Edits**, **98,55%** Top-20-Recall und **5/6 (83,3%)** erfolgreich verifizierte KI-Reparaturen mit **100%** exaktem Rollback. Siehe [docs/evaluation.md](../evaluation.md).
 
-**Unterstützte Sprachen:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby und Scala.
+## Für KI-Coding-Agenten gemacht
 
-## KI-gestützte Reparatur
-
-```bash
-athena repair . --base main --target WORKING_TREE --provider handoff
-athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
-athena repair . --base main --target WORKING_TREE --provider openai-compat \
-  --base-url <endpoint-url> --model <your-model> --apply
-```
-
-## MCP- und CI-Integration
-
-Binde Athena in 10 Sekunden mit `uvx` in Claude Desktop, Cursor oder Claude Code ein (ohne Klonen, ohne API-Schlüssel):
+In 10 Sekunden per `uvx` in Claude Desktop, Cursor oder Claude Code einbinden (kein Klonen, kein API-Key):
 
 ```json
 {
@@ -120,15 +86,44 @@ Binde Athena in 10 Sekunden mit `uvx` in Claude Desktop, Cursor oder Claude Code
 }
 ```
 
-Athena stellt 18 MCP-Tools, 6 Ressourcen und 4 Workflow-Prompts über `stdio` oder lokales HTTP bereit.
+```bash
+athena init-mcp claude-code --allowed-root /path/to/your/repo
+athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+```
+
+## Installation
+
+Erfordert Python 3.9+ (getestet von 3.9 bis 3.15) und Git.
 
 ```bash
-# MCP-Konfiguration für Cursor, Claude Desktop oder VS Code erzeugen
-athena init-mcp cursor
-
-# Streng schreibgeschützter MCP-Server, auf den Arbeitsbereich beschränkt (keine Schreibzugriffe auf .athena/)
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+pip install "athena-mcp[ast]"
+pip install athena-mcp
+uvx athena-mcp --allowed-root /path/to/your/repo
 ```
+
+## Schnellstart
+
+```bash
+athena map .
+athena check --staged
+athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
+athena fix . --base main --target HEAD --format diff
+athena affected-tests . --base main --target HEAD
+athena verify-fix . --base main --target WORKING_TREE
+```
+
+## So funktioniert es
+
+```mermaid
+flowchart LR
+    Map["Map & Graph"] --> Detect["Breaking Changes finden"]
+    Detect --> Fix["Fix oder KI-Reparatur"]
+    Fix --> Verify["Verifizieren oder Rollback"]
+```
+
+**14 unterstützte Sprachen:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby und Scala.
+
+## CI-Integration
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,35 +132,7 @@ athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-
 - uses: aaryanrwt/athena@v1.4.2
 ```
 
-## Benchmarks
+## Dokumentation & Lizenz
 
-**Deterministischer Kern (ohne KI)**
-
-<p align="center">
-  <img src="../../assets/benchmarks-core.svg" alt="Athena Deterministische Kern-Benchmarks" width="100%" />
-</p>
-
-**KI-gestützte Reparatur (getestete Referenzmodelle)**
-
-<p align="center">
-  <img src="../../assets/benchmarks-ai.svg" alt="Athena KI-Reparatur-Benchmarks" width="100%" />
-</p>
-
-## Dokumentation
-
-- [CLI-Referenz](../../docs/cli-examples.md)
-- [Evaluierung und Methodik](../../docs/evaluation.md)
-- [Integrationen: CI, Docker, MCP, KI-Anbieter](../../docs/integrations.md)
-- [Changelog](../../CHANGELOG.md)
-- [Sicherheitsrichtlinie](../../SECURITY.md)
-- [Mitwirken](../../CONTRIBUTING.md)
-
-## Star-Verlauf
-
-<p align="center">
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="Athena Star History" src="../../assets/star-history.svg" width="100%" /></a>
-</p>
-
-## Lizenz
-
-Veröffentlicht unter der [Apache 2.0 Lizenz](../../LICENSE). Betreut von Aaryan Rawat.
+- [CLI-Referenz](../cli-examples.md) · [Evaluation](../evaluation.md) · [Integrationen](../integrations.md) · [Changelog](../../CHANGELOG.md) · [Sicherheit](../../SECURITY.md) · [Mitwirken](../../CONTRIBUTING.md)
+- Unter [Apache 2.0 Lizenz](../../LICENSE). Betreut von [Aaryan Rawat](https://github.com/aaryanrwt).

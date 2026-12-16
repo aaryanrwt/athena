@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="../../assets/banner-v4.png" alt="Athena: محرك ذكاء Git و AST محلي" width="100%" />
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/banner-v4.png" alt="Athena: ذكاء Git و AST محلي أولاً" width="100%" />
 </p>
 
 <h1 align="center">Athena</h1>
 
 <p align="center">
-  <em>يخبرك git diff أن التغيير آمن. لكن Athena يفحص جميع المستدعين.</em>
+  <em>امنع Claude Code و Cursor من كسر الاستدعاءات بصمت أو حذف الاختبارات لتزييف نجاح البناء.</em>
 </p>
 
 <p align="center">
@@ -22,52 +22,87 @@
 </p>
 
 <p align="center">
-  <a href="#كيف-يعمل"><img alt="ملخص قدرات Athena" src="../../assets/athena-pills-v2.svg" width="100%" /></a>
+  <a href="#كيف-يعمل"><img alt="ملخص Athena" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-pills-v2.svg" width="100%" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="../../assets/badges/ci.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="../../assets/badges/release.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="../../assets/badges/stars.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="../../assets/badges/activity.svg" /></a>
-  <a href="../../LICENSE"><img alt="License" src="../../assets/badges/license.svg" /></a>
+  <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/activity.svg" /></a>
+  <a href="../../LICENSE"><img alt="License" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/license.svg" /></a>
   <br />
-  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="../../assets/badges/m8ven.svg" height="20" /></a>
-  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="../../assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/m8ven.svg" height="20" /></a>
+  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://glama.ai/mcp/servers/aaryanrwt/athena"><img alt="Glama MCP Score" src="https://glama.ai/mcp/servers/aaryanrwt/athena/badges/score.svg" height="20" /></a>
+</p>
+
+## عرض عملي
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.gif" alt="عرض عملي لـ Athena CLI مدته 50 ثانية" width="100%" />
 </p>
 
 ## نظرة عامة
 
-Athena هو أداة سطر أوامر وخادم MCP يعمل محلياً بالكامل لاكتشاف التغييرات الكاسرة في واجهات البرمجة قبل وصولها إلى الفرع الرئيسي. يقوم برسم خريطة لكل مستدعٍ متأثر، وتطبيق إصلاحات حتمية آمنة عندما تكون النية واضحة، والتحقق من النتيجة عبر المترجمات والاختبارات الحقيقية. وللتغييرات الدلالية، يسلم Athena سياقاً محدوداً ومعزولاً لنموذج الذكاء الاصطناعي، ويعيد الملفات بتطابق تام بالبايت إذا فشل التحقق.
+تعيد تسمية دالة واحدة. يبدو `git diff` من سطرين فقط، ولكن بعد ثلاثة ملفات يتعطل الإنتاج.
 
-كل شيء يعمل على جهازك المحلي. لا يوجد رفع للسحابة ولا قواعد بيانات متجهية.
+```diff
+# shop/pricing.py (يبدو آمناً في المراجعة)
+- def get_price(item: str, qty: int) -> float:
++ def fetch_price(item: str, qty: int) -> float:
+```
 
-**القدرات الرئيسية**
+```text
+# shop/cart.py (لم يُفتح أبداً، يتعطل وقت التشغيل)
+ImportError: cannot import name 'get_price' from 'shop.pricing'
+```
 
-- **اكتشاف التغييرات الكاسرة** عبر 14 لغة برمجة باستخدام Python `ast` و Tree-sitter مع نطاق التأثير الكامل.
-- **اختيار الاختبارات المتأثرة** مرتبة حسب الرموز المعدلة ومستدعيها.
-- **إصلاحات حتمية آمنة** لإعادة الهيكلة الميكانيكية مع صفر تعديلات خاطئة في التجارب الواقعية.
-- **إصلاح بمساعدة الذكاء الاصطناعي** عبر نماذج Ollama المحلية أو أي نقطة OpenAI متوافقة أو `handoff` عبر MCP بدون مفاتيح API.
-- **تحقق صارم (Fail-Closed)** لا يعطي نتيجة نجاح إلا عند تشغيل المترجمات والاختبارات ونجاحها فعلياً.
-- **تراجع دقيق بالبايت** يحافظ على نهايات الأسطر و BOM والتعديلات غير الملتزمة.
+**Athena** هو خادم MCP وأداة CLI تعمل محلياً أولاً كحاجز أمان لوكلاء البرمجة بالذكاء الاصطناعي (Claude Code و Cursor و Claude Desktop و VS Code). يتتبع جميع الاستدعاءات المتأثرة عبر 14 لغة، يمنع التعديلات التي تضعف الاختبارات، يتحقق عبر المترجمات والاختبارات الحقيقية، ويعيد كل ملف بدقة 100% عند الفشل بدون أي رفع سحابي.
+
+- **منع التحايل على الاختبارات:** حراس AST يرفضون حذف `assert` أو اختبارات smoke بدون assert (`def test_*`) أو `unittest` `self.assert*` أو إضافة `skip`/`xfail`.
+- **اكتشاف جميع الاستدعاءات المكسورة:** تتبع AST عبر 14 لغة (0 أعطال عبر 160 التزاماً حقيقياً في `NVIDIA/SkillEvaluator` و 120 في OpenAI و Microsoft و Anthropic)، مع تنبيهات `**kwargs` و YAML/Jinja.
+- **تشغيل الاختبارات المتأثرة فقط:** دقة استدعاء 98.55% (408/414) ضمن أعلى 20 اختباراً في `NVIDIA/SkillEvaluator`.
+- **إصلاح آمن ومثبت فقط:** تعديلات حتمية (0 تعديلات خاطئة عبر 374 التزاماً) مع إصلاح ذكي محصور بالملفات المسموح بها.
+- **تحقق fail-closed وتراجع كامل 100%:** لا نتائج خضراء وهمية، مع استرجاع كل بايت عند الفشل.
+
+## مصمم لوكلاء البرمجة بالذكاء الاصطناعي
+
+أضف Athena إلى Claude Desktop أو Cursor أو Claude Code في 10 ثوانٍ عبر `uvx`:
+
+```json
+{
+  "mcpServers": {
+    "athena": {
+      "command": "uvx",
+      "args": ["athena-mcp", "--allowed-root", "/path/to/your/repo"]
+    }
+  }
+}
+```
+
+```bash
+athena init-mcp claude-code --allowed-root /path/to/your/repo
+athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+```
 
 ## التثبيت
 
-يتطلب Python 3.9 أو أحدث و Git.
+يتطلب Python 3.9+ (تم التحقق من 3.9 إلى 3.15) و Git.
 
 ```bash
-git clone https://github.com/aaryanrwt/athena.git
-cd athena
-pip install -e ".[ast]"
+pip install "athena-mcp[ast]"
+pip install athena-mcp
+uvx athena-mcp --allowed-root /path/to/your/repo
 ```
 
-## البدء السريع
+## بداية سريعة
 
 ```bash
 athena map .
-athena graph . --query "auth"
 athena check --staged
-athena breaking-changes . --base main --target HEAD
+athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
 athena fix . --base main --target HEAD --format diff
 athena affected-tests . --base main --target HEAD
 athena verify-fix . --base main --target WORKING_TREE
@@ -77,72 +112,23 @@ athena verify-fix . --base main --target WORKING_TREE
 
 ```mermaid
 flowchart LR
-    Map["الخريطة والمخطط"] --> Detect["اكتشاف التغييرات"]
-    Detect --> Fix["إصلاح حتمي أو AI"]
+    Map["خريطة الكود"] --> Detect["اكتشاف التغييرات"]
+    Detect --> Fix["إصلاح آمن أو ذكي"]
     Fix --> Verify["تحقق أو تراجع"]
 ```
 
-1. **الخريطة:** يفهرس `athena map` و `athena graph` الصادرات ونقاط الاستدعاء في `.athena/graph.json`.
-2. **الاكتشاف:** يحدد `athena breaking-changes` الرموز المحذوفة والمعاملات الإلزامية الجديدة والاستيرادات القديمة ومراجع قوالب YAML/Jinja.
-3. **الإصلاح:** يطبق `athena fix` التصحيحات الآمنة فقط، وإذا فشل التصحيح الميكانيكي يتراجع ويسلم المهمة للذكاء الاصطناعي.
-4. **التحقق:** يشغل `athena verify-fix` الأدوات الحقيقية (`pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) ولا يعطي نجاحاً زائفاً أبداً.
+**14 لغة مدعومة:** Python و TypeScript و JavaScript و Go و Rust و C# و Java و Kotlin و Swift و PHP و C و C++ و Ruby و Scala.
 
-**اللغات المدعومة:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby, Scala.
-
-## الإصلاح بمساعدة الذكاء الاصطناعي
-
-```bash
-athena repair . --base main --target WORKING_TREE --provider handoff
-athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
-athena repair . --base main --target WORKING_TREE --provider openai-compat \
-  --base-url <endpoint-url> --model <your-model> --apply
-```
-
-## تكامل MCP و CI
-
-يوفر Athena عدد 18 أداة MCP و 6 موارد و 4 قوالب سير عمل عبر `stdio` أو HTTP محلي.
-
-```bash
-athena init-mcp cursor
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
-```
+## تكامل CI
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.1
+- uses: aaryanrwt/athena@v1.4.2
 ```
 
-## نتائج الأداء (Benchmarks)
+## الوثائق والترخيص
 
-**النواة الحتمية (بدون ذكاء اصطناعي)**
-
-<p align="center">
-  <img src="../../assets/benchmarks-core.svg" alt="نتائج النواة الحتمية لـ Athena" width="100%" />
-</p>
-
-**الإصلاح بمساعدة الذكاء الاصطناعي (النماذج المرجعية المختبرة)**
-
-<p align="center">
-  <img src="../../assets/benchmarks-ai.svg" alt="نتائج الإصلاح بالذكاء الاصطناعي لـ Athena" width="100%" />
-</p>
-
-## التوثيق
-
-- [مرجع CLI](../../docs/cli-examples.md)
-- [التقييم والمنهجية](../../docs/evaluation.md)
-- [التكاملات: CI, Docker, MCP](../../docs/integrations.md)
-- [سجل التغييرات](../../CHANGELOG.md)
-- [سياسة الأمان](../../SECURITY.md)
-- [دليل المساهمة](../../CONTRIBUTING.md)
-
-## سجل النجوم
-
-<p align="center">
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="Athena Star History" src="../../assets/star-history.svg" width="100%" /></a>
-</p>
-
-## الرخصة
-
-مرخص تحت [رخصة Apache 2.0](../../LICENSE). الصيانة بواسطة Aaryan Rawat.
+- [مرجع CLI](../cli-examples.md) · [التقييم](../evaluation.md) · [التكاملات](../integrations.md) · [سجل التغييرات](../../CHANGELOG.md) · [الأمان](../../SECURITY.md) · [المساهمة](../../CONTRIBUTING.md)
+- مرخص بموجب [Apache 2.0](../../LICENSE). الصيانة: [Aaryan Rawat](https://github.com/aaryanrwt).

@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="../../assets/banner-v4.png" alt="Athena: 本地优先的 Git 与 AST 代码变更智能引擎" width="100%" />
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/banner-v4.png" alt="Athena: 本地优先的 Git 与 AST 代码变更智能引擎" width="100%" />
 </p>
 
 <h1 align="center">Athena</h1>
 
 <p align="center">
-  <em>你的 git diff 说它很安全。Athena 会检查所有调用方。</em>
+  <em>防止 Claude Code 和 Cursor 在你未察觉的情况下破坏调用方，或通过删除测试来伪造绿色构建。</em>
 </p>
 
 <p align="center">
@@ -22,75 +22,123 @@
 </p>
 
 <p align="center">
-  <a href="#工作原理"><img alt="Athena 特性概览" src="../../assets/athena-pills-v2.svg" width="100%" /></a>
+  <a href="#工作原理"><img alt="Athena 特性概览" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-pills-v2.svg" width="100%" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="../../assets/badges/ci.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="../../assets/badges/release.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="../../assets/badges/stars.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="../../assets/badges/activity.svg" /></a>
-  <a href="../../LICENSE"><img alt="License" src="../../assets/badges/license.svg" /></a>
+  <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/activity.svg" /></a>
+  <a href="../../LICENSE"><img alt="License" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/license.svg" /></a>
   <br />
-  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="../../assets/badges/m8ven.svg" height="20" /></a>
-  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="../../assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/m8ven.svg" height="20" /></a>
+  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://glama.ai/mcp/servers/aaryanrwt/athena"><img alt="Glama MCP Score" src="https://glama.ai/mcp/servers/aaryanrwt/athena/badges/score.svg" height="20" /></a>
+</p>
+
+## 演示
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.gif" alt="Athena CLI 50 秒实机演示" width="100%" />
 </p>
 
 ## 概述
 
-Athena 是一个本地优先的 CLI 工具和 MCP 服务器，用于在破坏性 API 变更合并到主分支之前将其检测出来。它会映射受变更影响的每一个调用方，在意图明确时应用安全的确定性修复，并通过真实的编译器和测试套件验证结果。对于静态规则无法解决的语义变更，Athena 会将受限的沙箱上下文交给 AI 模型或编程代理处理；一旦验证失败，便按字节精确回滚。
+你只重命名了一个函数，`git diff` 只有两行，但三个文件之外的生产代码已经崩溃。
 
-所有操作均在本地完成，无需上传云端，也不依赖向量数据库。
+```diff
+# shop/pricing.py (代码审查看起来毫无问题)
+- def get_price(item: str, qty: int) -> float:
++ def fetch_price(item: str, qty: int) -> float:
+```
 
-**核心能力**
+```text
+# shop/cart.py (从未打开，运行时崩溃)
+ImportError: cannot import name 'get_price' from 'shop.pricing'
+```
 
-- **跨 14 种语言的破坏性变更检测**：结合 Python `ast` 和 Tree-sitter，提供完整的调用方影响范围。
-- **受影响测试选择**：按变更符号及其调用方对相关测试进行排序。
-- **确定性修复**：针对机械重构（重命名、关键字参数变更、参数交换、`None` 保护、文档字符串同步），在真实仓库回放中实现零误改。
-- **AI 辅助修复**：支持本地 Ollama 模型、任意 OpenAI 兼容 HTTP 端点或零密钥 MCP `handoff`。
-- **失效关闭验证（Fail-Closed）**：仅当编译器和测试实际运行并通过时才报告成功。
-- **按字节精确回滚**：完整保留换行符、BOM 以及其他未提交的修改。
+**Athena** 是一款本地优先的 CLI 与 MCP 服务器，专为 AI 编程助手（Claude Code、Cursor、Claude Desktop、VS Code）打造安全护栏。它跨越 14 种语言追踪所有受损调用方，拦截削弱测试的修改，使用真实编译器和测试套件进行严格验证，失败时逐字节回滚。全程本地运行，零云端上传，无需向量数据库。
 
-## 目录
+- **阻止 AI 助手作弊通过测试：** AST 级断言护栏会拦截删除 `assert`、删除零断言冒烟测试（`def test_*`）、删减 `unittest` `self.assert*` 调用以及注入 `skip`/`xfail` 标记的行为。
+- **捕获所有受损调用方：** 跨 14 种语言进行静态 AST 调用方追踪（在 160 个真实 `NVIDIA/SkillEvaluator` 提交与 120 个 OpenAI/Microsoft/Anthropic 提交上实现 0 崩溃），并预警 `**kwargs` 透传与 YAML/Jinja 模板引用。
+- **只运行真正受影响的测试：** 基于变更符号和调用方排序（在 156 个 `NVIDIA/SkillEvaluator` 测试修改提交上实现 98.55% Top-20 召回率）。
+- **仅自动修复可证明安全的变更：** 对安全重命名与关键字参数迁移执行确定性修改（374 个审计提交上 0 次误改），语义重构交由受限 AI 修复循环处理。
+- **绝不信任虚假绿灯：** 在 13 种真实语言工具链上严格失败关闭（0 次假绿；工具链缺失或禁用检查绝不放行）。
+- **失败时 100% 逐字节回滚：** 完整保留换行符、BOM 与脏工作区状态。
 
-- [安装](#安装)
-- [快速开始](#快速开始)
-- [工作原理](#工作原理)
-- [AI 辅助修复](#ai-辅助修复)
-- [MCP 与 CI 集成](#mcp-与-ci-集成)
-- [基准测试](#基准测试)
-- [文档](#文档)
-- [Star 历史](#star-历史)
-- [许可证](#许可证)
+**真实开源仓库实测：**
+- **`openai/openai-agents-python@0d4a52b56`：** 移除 `usage_delta` 导致 4 个文件共 **13 处调用点损坏**。Athena 精确定位全部 13 处并修复了 13/13 个 AST 调用点，通过 `verify-fix` 拦截了剩余行为测试失败并完整回滚。
+- **`NVIDIA/SkillEvaluator`（连续 160 个提交）：** **0 崩溃**、**99.56%** 平均 AST 解析覆盖率、**0 次误改**、**98.55% (408/414)** Top-20 测试召回率，干净基线闭环 AI 修复通过率达 **5/6 (83.3%)**，失败回滚 100% 逐字节一致。详见 [docs/evaluation.md](../evaluation.md)。
+
+## 为 AI 编程助手而生
+
+通过 `uvx` 在 10 秒内接入 Claude Desktop、Cursor 或 Claude Code（无需克隆仓库，无需 API 密钥）：
+
+```json
+{
+  "mcpServers": {
+    "athena": {
+      "command": "uvx",
+      "args": ["athena-mcp", "--allowed-root", "/path/to/your/repo"]
+    }
+  }
+}
+```
+
+- **工作区隔离的 MCP 服务器：** 提供 18 个工具、6 个资源和 4 个工作流提示，支持 `stdio` 和本地回环 HTTP，配备 `--allowed-root` 路径沙箱与真正的零写入 `--read-only` 模式。
+- **有界语义修复：** `athena repair` 仅向当前 MCP 客户端（`--provider handoff`）、本地 Ollama 或任意 OpenAI 兼容端点提供包含完整函数上下文的切片和定义 diff。
+
+```bash
+# 自动生成 Cursor、Claude Desktop、VS Code 或 Claude Code 配置
+athena init-mcp claude-code --allowed-root /path/to/your/repo
+
+# 以严格只读 + 路径沙箱模式运行 MCP 服务器
+athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+```
+
+## 为什么不只用现有工具？
+
+| 为什么不只用... | 缺失的部分 | Athena 带来的能力 |
+| :--- | :--- | :--- |
+| **运行完整测试套件？** | 只能抓到已有测试覆盖的破坏，未测调用方依然会坏，且耗时漫长。 | 静态映射全部调用方（无论是否有测试），仅运行受影响的测试。 |
+| **依赖 `mypy` / `pyright` / `tsc`？** | 仅支持单一语言，忽略动态代码与 YAML/Jinja 引用，无法自动选测、修复或回滚。 | 将类型检查器作为 14 语言“检测 -> 修复 -> 验证”闭环的一环。 |
+| **使用 `griffe` 或 `ast-grep`？** | 不会追踪全仓调用方或在修复后执行真实编译与测试验证。 | 从 Git diff 自动检测破坏、生成补丁并执行失败关闭验证。 |
+| **直接让 AI 助手修复？** | 助手会漏掉未打开的文件，有时会削弱测试来伪造通过。 | 有界上下文、AST 断言护栏、真实编译/测试验证与逐字节回滚。 |
 
 ## 安装
 
-需要 Python 3.9 或更高版本以及 Git。
+需要 Python 3.9 及以上版本（已在 Python 3.9 至 3.15 全面验证）和 Git。
 
 ```bash
-git clone https://github.com/aaryanrwt/athena.git
-cd athena
-pip install -e ".[ast]"
+# 推荐：从 PyPI 安装并包含 14 种语言的 Tree-sitter 语法解析器
+pip install "athena-mcp[ast]"
+
+# 轻量安装（纯 Python 结构化回退解析器）
+pip install athena-mcp
+
+# 通过 uvx 零安装启动 MCP 服务器
+uvx athena-mcp --allowed-root /path/to/your/repo
 ```
 
-`[ast]` 扩展会安装全部 14 种语言的 Tree-sitter 语法解析器。若需轻量安装（使用结构化回退解析器），请运行 `pip install -e .`。使用 `athena doctor .` 检查本地环境。
+运行 `athena doctor .` 检查环境。源码开发安装：`git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`。
 
 ## 快速开始
 
 ```bash
-# 构建仓库代码图并查询符号
 athena map .
 athena graph . --query "auth"
 
-# 检测破坏性变更及受影响的调用方
+# 检测破坏性变更并生成静态 HTML 影响范围图
 athena check --staged
-athena breaking-changes . --base main --target HEAD
+athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
 
-# 预览确定性修复并定位受影响的测试
+# 预览确定性安全补丁并筛选受影响测试
 athena fix . --base main --target HEAD --format diff
 athena affected-tests . --base main --target HEAD
 
-# 使用真实编译器、类型检查器和受影响测试进行验证
+# 使用真实编译器与测试验证修复
 athena verify-fix . --base main --target WORKING_TREE
 ```
 
@@ -99,104 +147,27 @@ athena verify-fix . --base main --target WORKING_TREE
 ```mermaid
 flowchart LR
     Map["映射与代码图"] --> Detect["检测破坏性变更"]
-    Detect --> Fix["确定性或 AI 修复"]
-    Fix --> Verify["验证或精确回滚"]
+    Detect --> Fix["安全修复或 AI 修复"]
+    Fix --> Verify["严格验证或回滚"]
 ```
 
-1. **映射。** `athena map` 和 `athena graph` 将导出符号与调用点索引到本地图 `.athena/graph.json`。
-2. **检测。** `athena breaking-changes` 识别删除的符号、新增必填参数、默认值更改和参数位置变动，并追踪所有受影响的调用方（包括已删除 Python 符号的残留导入）。动态调用路径（如 `getattr`、`eval`）以及非 Python YAML/Jinja 模板引用（`.yml`、`.yaml`、`.j2`、`.jinja`、`.jinja2`）会被标记为部分覆盖，而不是静默忽略。
-3. **修复。** `athena fix` 仅在可证明安全时应用补丁（例如参数名、顺序、类型和默认值完全一致的一对一重命名）。涉及语义或签名变化的重构会交由人工审查或 AI 修复；若机械补丁验证失败，会自动回滚并将任务交给 AI，而不会返回 0 个任务。
-4. **验证。** `athena verify-fix` 运行对应的工具链（如 `pytest`、`mypy`、`go test`、`cargo test`、`tsc`、`dotnet test`、`mvn test`），仅当检查实际运行并通过时才返回 `verified_pass`。工具链缺失或禁用检查（包括存在破坏性变更且仅运行语法检查时的 `--no-tests`）会按失败处理，若存在非 Python 模板引用则自动降低置信度。
+**支持 14 种语言：** Python、TypeScript、JavaScript、Go、Rust、C#、Java、Kotlin、Swift、PHP、C、C++、Ruby、Scala。完整 21 个子命令请见 [docs/cli-examples.md](../cli-examples.md)。
 
-**支持语言：** Python、TypeScript、JavaScript、Go、Rust、C#、Java、Kotlin、Swift、PHP、C、C++、Ruby、Scala。
-
-| 命令 | 用途 |
-| :--- | :--- |
-| `athena map` / `athena graph` | 架构概览与代码图查询 |
-| `athena breaking-changes` | 带调用方影响范围的 AST 差异审计 |
-| `athena affected-tests` | 按相关性排序的受影响测试选择 |
-| `athena fix` | 预览或应用安全的确定性补丁 |
-| `athena repair` | 带回滚的闭环确定性与 AI 修复 |
-| `athena verify-fix` | 编译器、类型检查器、测试与 AST 复审 |
-| `athena check` / `athena semver-check` | 提交前与 CI 发布门禁（JSON、SARIF、HTML） |
-| `athena doctor` | 运行环境与工具链诊断 |
-
-全部 21 个子命令的完整参考见 [docs/cli-examples.md](../../docs/cli-examples.md)。
-
-## AI 辅助修复
-
-`athena repair` 仅向模型发送受影响的调用片段、完整定义 diff、只读候选上下文（来自测试导入与同目录文件）以及编译器或测试报错涉及的文件。编辑范围严格限制在仓库内白名单文件，防护语法错误与 AST 级测试断言削弱，并在保留更改前完成验证。
-
-```bash
-# 将受限上下文移交给任意 MCP 客户端（无需额外 API 密钥）
-athena repair . --base main --target WORKING_TREE --provider handoff
-
-# 通过 Ollama 使用任意本地模型
-athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
-
-# 使用任意 OpenAI 兼容 HTTP 接口
-athena repair . --base main --target WORKING_TREE --provider openai-compat \
-  --base-url <endpoint-url> --model <your-model> --apply
-```
-
-已实测验证的提供方：`handoff`、`ollama`、`openai-compat`（可通过 `--provider auto` 自动检测）。Athena 不绑定任何特定模型；实验性 CLI 适配器（`claude-code`、`codex`、`cursor`、`hermes`、`pi`）与直连 `anthropic` HTTP 欢迎社区贡献者协助实测（见 [CONTRIBUTING.md](../../CONTRIBUTING.md)）。
-
-## MCP 与 CI 集成
-
-Athena 通过 `stdio` 或本地回环 HTTP 提供 18 个 MCP 工具、6 个资源和 4 个工作流提示词。
-
-```bash
-# 生成客户端配置（cursor、claude-desktop、vscode）
-athena init-mcp cursor
-
-# 启动严格只读、工作区隔离的 MCP 服务器（零 .athena/ 磁盘写入）
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
-```
-
-GitHub Actions：
+## CI 集成
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.1
+- uses: aaryanrwt/athena@v1.4.2
 ```
 
-更多集成方式见 [docs/integrations.md](../../docs/integrations.md)。
+Docker、pre-commit 钩子、可选 Rust 加速及常见排查请见 [docs/integrations.md](../integrations.md)。
 
-## 基准测试
+## 文档与贡献
 
-所有数据均测自真实开源提交历史，未经筛选或模拟。
-
-**确定性核心（无 AI）**
-
-<p align="center">
-  <img src="../../assets/benchmarks-core.svg" alt="Athena 确定性核心基准测试" width="100%" />
-</p>
-
-**AI 辅助修复（测试中使用的参考模型，非强制默认）**
-
-<p align="center">
-  <img src="../../assets/benchmarks-ai.svg" alt="Athena AI 辅助修复基准测试" width="100%" />
-</p>
-
-在 `openai/openai-agents-python@0d4a52b56` 中，提升单任务调用方上限（`8 -> 12`）并保留截断前的错误位置后，模型清除了跨 4 个文件的全部 13/13 处 AST 损坏调用方，而失效关闭验证捕获了剩余的行为测试不匹配并按字节完整回滚。
-
-## 文档
-
-- [CLI 参考](../../docs/cli-examples.md)
-- [评估与方法论](../../docs/evaluation.md)
-- [集成指南：CI、Docker、MCP、AI 提供方](../../docs/integrations.md)
-- [更新日志](../../CHANGELOG.md)
-- [安全策略](../../SECURITY.md)
-- [贡献指南](../../CONTRIBUTING.md)
-
-## Star 历史
-
-<p align="center">
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="Athena Star History" src="../../assets/star-history.svg" width="100%" /></a>
-</p>
+- [CLI 参考](../cli-examples.md) · [评测与方法论](../evaluation.md) · [集成指南](../integrations.md) · [更新日志](../../CHANGELOG.md) · [安全策略](../../SECURITY.md) · [贡献指南](../../CONTRIBUTING.md)
 
 ## 许可证
 
-基于 [Apache 2.0 许可证](../../LICENSE) 发布。由 Aaryan Rawat 维护。
+采用 [Apache 2.0 许可证](../../LICENSE) 发布。由 [Aaryan Rawat](https://github.com/aaryanrwt) 维护。

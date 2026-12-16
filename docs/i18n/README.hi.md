@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="../../assets/banner-v4.png" alt="Athena: लोकल-फर्स्ट Git और AST इंटेलिजेंस" width="100%" />
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/banner-v4.png" alt="Athena: लोकल-फर्स्ट Git और AST इंटेलिजेंस" width="100%" />
 </p>
 
 <h1 align="center">Athena</h1>
 
 <p align="center">
-  <em>आपका git diff कहता है कि कोड सुरक्षित है। Athena हर कॉलर की जाँच करता है।</em>
+  <em>Claude Code और Cursor को चुपचाप कॉलर्स तोड़ने या ग्रीन बिल्ड दिखाने के लिए टेस्ट हटाने से रोकें।</em>
 </p>
 
 <p align="center">
@@ -22,75 +22,111 @@
 </p>
 
 <p align="center">
-  <a href="#यह-कैसे-काम-करता-है"><img alt="Athena मुख्य विशेषताएँ" src="../../assets/athena-pills-v2.svg" width="100%" /></a>
+  <a href="#यह-कैसे-काम-करता-है"><img alt="Athena विशेषताएँ" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-pills-v2.svg" width="100%" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="../../assets/badges/ci.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="../../assets/badges/release.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="../../assets/badges/stars.svg" /></a>
-  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="../../assets/badges/activity.svg" /></a>
-  <a href="../../LICENSE"><img alt="License" src="../../assets/badges/license.svg" /></a>
+  <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
+  <a href="https://github.com/aaryanrwt/athena/commits/main"><img alt="Last Commit" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/activity.svg" /></a>
+  <a href="../../LICENSE"><img alt="License" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/license.svg" /></a>
   <br />
-  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="../../assets/badges/m8ven.svg" height="20" /></a>
-  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="../../assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://m8ven.ai/mcp/aaryanrwt/athena?s=readme"><img alt="M8ven MCP Score" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/m8ven.svg" height="20" /></a>
+  <a href="https://hub.xerj.org/contributors/aaryanrwt"><img alt="XERJ Corpus Hub contributor" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/xerj.svg" height="20" /></a>
+  <a href="https://glama.ai/mcp/servers/aaryanrwt/athena"><img alt="Glama MCP Score" src="https://glama.ai/mcp/servers/aaryanrwt/athena/badges/score.svg" height="20" /></a>
+</p>
+
+## डेमो
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/athena-cli-demo.gif" alt="Athena CLI 50 सेकंड का लाइव डेमो" width="100%" />
 </p>
 
 ## परिचय
 
-Athena एक लोकल-फर्स्ट CLI और MCP सर्वर है जो मेन ब्रांच में जाने से पहले ही ब्रेकिंग API बदलावों को पकड़ लेता है। यह हर प्रभावित कॉलर को मैप करता है, जहाँ बदलाव स्पष्ट हो वहाँ सुरक्षित डिटरमिनिस्टिक फिक्स लागू करता है, और आपके असली कंपाइलर व टेस्ट सूट से परिणाम की पुष्टि करता है। जिन सिमेंटिक बदलावों को स्टैटिक नियम हल नहीं कर सकते, उनके लिए Athena सीमित सैंडबॉक्स संदर्भ AI मॉडल को देता है और सत्यापन विफल होने पर हर बाइट को ठीक पहले जैसा रोलबैक कर देता है।
+आप एक फ़ंक्शन का नाम बदलते हैं। आपका `git diff` केवल दो लाइनों का है, लेकिन तीन फ़ाइल दूर प्रोडक्शन टूट जाता है।
 
-सब कुछ आपके अपने कंप्यूटर पर चलता है। कोई क्लाउड अपलोड नहीं और कोई वेक्टर डेटाबेस नहीं।
+```diff
+# shop/pricing.py (रिव्यू में बिल्कुल सुरक्षित दिखता है)
+- def get_price(item: str, qty: int) -> float:
++ def fetch_price(item: str, qty: int) -> float:
+```
 
-**मुख्य क्षमताएँ**
+```text
+# shop/cart.py (कभी खोला नहीं गया, रनटाइम पर फेल)
+ImportError: cannot import name 'get_price' from 'shop.pricing'
+```
 
-- **14 भाषाओं में ब्रेकिंग-चेंज डिटेक्शन**: Python `ast` और Tree-sitter के साथ पूरा कॉलर ब्लास्ट रेडियस।
-- **प्रभावित टेस्ट चयन**: बदले गए सिंबल और उनके कॉलर्स के आधार पर रैंक किए गए टेस्ट।
-- **डिटरमिनिस्टिक फिक्स**: सुरक्षित मैकेनिकल रिफैक्टर (रीनेम, कीवर्ड बदलाव, आर्ग्युमेंट स्वैप, `None` गार्ड, डॉकस्ट्रिंग सिंक), रियल-वर्ल्ड रीप्ले में शून्य गलत बदलाव।
-- **AI-सहायता प्राप्त रिपेयर**: लोकल Ollama मॉडल, किसी भी OpenAI-कम्पैटिबल HTTP एंडपॉइंट, या बिना API की वाले MCP `handoff` के साथ।
-- **फेल-क्लोज़्ड सत्यापन**: तभी पास दिखाता है जब कंपाइलर और टेस्ट वास्तव में चले और पास हुए हों।
-- **बिट-सटीक रोलबैक**: लाइन एंडिंग, BOM और अन्य अनकमिटेड बदलावों को सुरक्षित रखता है।
+**Athena** एक लोकल-फर्स्ट MCP सर्वर और CLI गार्डरेल है जिसे AI कोडिंग एजेंट्स (Claude Code, Cursor, Claude Desktop और VS Code) के लिए बनाया गया है। यह 14 भाषाओं में हर टूटे हुए कॉलर को पकड़ता है, टेस्ट कमज़ोर करने वाले एडिट्स को रोकता है, असली कंपाइलर और टेस्ट से सत्यापन करता है और फेल होने पर 100% बिट-दर-बिट रोलबैक करता है। सब कुछ आपके कंप्यूटर पर लोकल चलता है, बिना किसी क्लाउड अपलोड के।
 
-## विषय-सूची
+- **एजेंट्स को टेस्ट चीटिंग से रोकें:** AST स्तर का गार्ड हटे हुए `assert`, 0-assert स्मोक टेस्ट (`def test_*`), `unittest` `self.assert*` और नकली `skip`/`xfail` मार्कर को रिजेक्ट करता है।
+- **हर टूटे कॉलर को पकड़ें:** 14 भाषाओं में स्टैटिक AST कॉलर ट्रेसिंग (160 असली `NVIDIA/SkillEvaluator` कमिट्स और 120 OpenAI/Microsoft/Anthropic कमिट्स पर 0 क्रैश), साथ ही `**kwargs` और YAML/Jinja चेतावनी।
+- **केवल ज़रूरी टेस्ट चलाएँ:** बदले गए सिंबल के आधार पर रैंक किए गए टेस्ट (156 `NVIDIA/SkillEvaluator` कमिट्स पर 98.55% टॉप-20 रिकॉल)।
+- **केवल सुरक्षित बदलाव ही ऑटो-फिक्स करें:** सुरक्षित रिनेम और कीवर्ड-ओनली माइग्रेशन के लिए निर्धारणात्मक पैच (374 ऑडिट कमिट्स पर 0 गलत एडिट)।
+- **नकली ग्रीन चेक पर कभी भरोसा न करें:** 13 लाइव लैंग्वेज टूलचेन पर सख्त फेल-क्लोज़्ड सत्यापन (0 फॉल्स ग्रीन)।
+- **100% बिट-सटीक रोलबैक:** फेल होने पर हर फ़ाइल को हूबहू वापस लाता है।
 
-- [इंस्टॉलेशन](#इंस्टॉलेशन)
-- [त्वरित शुरुआत](#त्वरित-शुरुआत)
-- [यह कैसे काम करता है](#यह-कैसे-काम-करता-है)
-- [AI-सहायता प्राप्त रिपेयर](#ai-सहायता-प्राप्त-रिपेयर)
-- [MCP और CI इंटीग्रेशन](#mcp-और-ci-इंटीग्रेशन)
-- [बेंचमार्क](#बेंचमार्क)
-- [दस्तावेज़](#दस्तावेज़)
-- [Star हिस्ट्री](#star-हिस्ट्री)
-- [लाइसेंस](#लाइसेंस)
+**असली ओपन-सोर्स रिपॉज़िटरी में परिणाम:**
+- **`openai/openai-agents-python@0d4a52b56`:** `usage_delta` हटाने पर 4 फ़ाइलों में **13 टूटे कॉलर** मिले। Athena ने सभी 13 पकड़े, 13/13 AST कॉल साइट ठीक कीं और टेस्ट फेल होने पर हर बाइट साफ रोलबैक किया।
+- **`NVIDIA/SkillEvaluator` (लगातार 160 कमिट्स):** **0 क्रैश**, **99.56%** औसत AST कवरेज, **0 गलत ऑटो-एडिट**, **98.55% (408/414)** टॉप-20 टेस्ट रिकॉल और क्लीन-बेसलाइन AI रिपेयर में **5/6 (83.3%)** सफल सत्यापन। विवरण: [docs/evaluation.md](../evaluation.md)।
+
+## AI कोडिंग एजेंट्स के लिए निर्मित
+
+`uvx` के साथ 10 सेकंड में Claude Desktop, Cursor या Claude Code से जोड़ें (बिना `git clone` और बिना API key):
+
+```json
+{
+  "mcpServers": {
+    "athena": {
+      "command": "uvx",
+      "args": ["athena-mcp", "--allowed-root", "/path/to/your/repo"]
+    }
+  }
+}
+```
+
+```bash
+# Cursor, Claude Desktop, VS Code या Claude Code के लिए कॉन्फ़िग बनाएँ
+athena init-mcp claude-code --allowed-root /path/to/your/repo
+
+# सख्त read-only और वर्कस्पेस-जेल्ड MCP सर्वर चलाएँ
+athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
+```
 
 ## इंस्टॉलेशन
 
-Python 3.9 या नया संस्करण और Git आवश्यक है।
+Python 3.9 या नया (Python 3.9 से 3.15 तक सत्यापित) और Git आवश्यक है।
 
 ```bash
-git clone https://github.com/aaryanrwt/athena.git
-cd athena
-pip install -e ".[ast]"
+# अनुशंसित: PyPI से सभी 14 भाषाओं के Tree-sitter ग्रामर सहित इंस्टॉल करें
+pip install "athena-mcp[ast]"
+
+# हल्का इंस्टॉल (Pure Python पार्सर)
+pip install athena-mcp
+
+# uvx से बिना इंस्टॉल के सीधे MCP सर्वर चलाएँ
+uvx athena-mcp --allowed-root /path/to/your/repo
 ```
 
-`[ast]` एक्स्ट्रा सभी 14 भाषाओं के लिए Tree-sitter ग्रामर इंस्टॉल करता है। हल्के इंस्टॉल के लिए `pip install -e .` चलाएँ। अपना एनवायरनमेंट जाँचने के लिए `athena doctor .` चलाएँ।
+पर्यावरण जांचने के लिए `athena doctor .` चलाएँ।
 
 ## त्वरित शुरुआत
 
 ```bash
-# रिपॉज़िटरी मैप करें और कोड ग्राफ़ क्वेरी करें
 athena map .
 athena graph . --query "auth"
 
-# ब्रेकिंग बदलाव और प्रभावित कॉलर्स खोजें
+# ब्रेकिंग चेंजेस पकड़ें और स्टैटिक HTML ब्लास्ट-रेडियस मैप बनाएँ
 athena check --staged
-athena breaking-changes . --base main --target HEAD
+athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
 
-# डिटरमिनिस्टिक फिक्स का प्रीव्यू देखें और प्रभावित टेस्ट चुनें
+# सुरक्षित फिक्स प्रीव्यू करें और प्रभावित टेस्ट चुनें
 athena fix . --base main --target HEAD --format diff
 athena affected-tests . --base main --target HEAD
 
-# कंपाइलर, टाइप चेकर और प्रभावित टेस्ट से सत्यापित करें
+# असली कंपाइलर और टेस्ट से सत्यापित करें
 athena verify-fix . --base main --target WORKING_TREE
 ```
 
@@ -98,96 +134,26 @@ athena verify-fix . --base main --target WORKING_TREE
 
 ```mermaid
 flowchart LR
-    Map["मैप और ग्राफ़"] --> Detect["ब्रेकिंग बदलाव खोजें"]
+    Map["मैप और ग्राफ"] --> Detect["ब्रेकिंग चेंजेस खोजें"]
     Detect --> Fix["फिक्स या AI रिपेयर"]
     Fix --> Verify["सत्यापन या रोलबैक"]
 ```
 
-1. **मैप।** `athena map` और `athena graph` एक्सपोर्ट्स और कॉल साइट्स को `.athena/graph.json` में इंडेक्स करते हैं।
-2. **डिटेक्ट।** `athena breaking-changes` हटाए गए सिंबल, नए अनिवार्य पैरामीटर और आर्ग्युमेंट बदलाव पकड़ता है, जिसमें हटाए गए Python सिंबल के पुराने इम्पोर्ट और YAML/Jinja टेम्पलेट रेफरेंस (`.yml`, `.yaml`, `.j2`, `.jinja`, `.jinja2`) भी शामिल हैं।
-3. **फिक्स।** `athena fix` केवल प्रमाणित रूप से सुरक्षित पैच ही लागू करता है। सिग्नेचर बदलने वाले रीनेम रिव्यू के लिए भेजे जाते हैं, और यदि मैकेनिकल पैच सत्यापन में विफल हो तो Athena रोलबैक करके टास्क AI को सौंपता है।
-4. **वेरिफाई।** `athena verify-fix` असली टूलचेन (`pytest`, `mypy`, `go test`, `cargo test`, `tsc`, `dotnet test`, `mvn test`) चलाता है और बिना टेस्ट या अधूरी टूलचेन पर कभी झूठा ग्रीन चेक नहीं देता।
+**समर्थित 14 भाषाएँ:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby और Scala।
 
-**समर्थित भाषाएँ:** Python, TypeScript, JavaScript, Go, Rust, C#, Java, Kotlin, Swift, PHP, C, C++, Ruby, और Scala।
-
-| कमांड | उद्देश्य |
-| :--- | :--- |
-| `athena map` / `athena graph` | आर्किटेक्चर अवलोकन और कोड ग्राफ़ क्वेरी |
-| `athena breaking-changes` | कॉलर ब्लास्ट रेडियस के साथ AST डिफ़ ऑडिट |
-| `athena affected-tests` | रैंक किए गए प्रभावित टेस्ट का चयन |
-| `athena fix` | सुरक्षित डिटरमिनिस्टिक पैच का प्रीव्यू या लागू करना |
-| `athena repair` | रोलबैक के साथ क्लोज़्ड-लूप डिटरमिनिस्टिक और AI रिपेयर |
-| `athena verify-fix` | कंपाइलर, टाइप चेकर, टेस्ट और AST री-ऑडिट |
-| `athena check` / `athena semver-check` | प्री-कमिट और CI रिलीज़ गेट्स (JSON, SARIF, HTML) |
-| `athena doctor` | एनवायरनमेंट और टूलचेन डायग्नोस्टिक्स |
-
-सभी 21 सबकमांड का पूरा विवरण [docs/cli-examples.md](../../docs/cli-examples.md) में है।
-
-## AI-सहायता प्राप्त रिपेयर
-
-```bash
-# किसी भी सक्रिय MCP क्लाइंट को सुरक्षित संदर्भ दें (कोई अतिरिक्त API की नहीं)
-athena repair . --base main --target WORKING_TREE --provider handoff
-
-# Ollama के ज़रिए कोई भी लोकल मॉडल
-athena repair . --base main --target WORKING_TREE --provider ollama --model <your-local-model> --apply
-
-# कोई भी OpenAI-कम्पैटिबल HTTP एंडपॉइंट
-athena repair . --base main --target WORKING_TREE --provider openai-compat \
-  --base-url <endpoint-url> --model <your-model> --apply
-```
-
-लाइव-वेरिफ़ाइड प्रोवाइडर: `handoff`, `ollama`, और `openai-compat`। Athena किसी विशेष मॉडल को बाध्य नहीं करता। प्रयोगात्मक CLI एडेप्टर की लाइव जाँच के लिए [CONTRIBUTING.md](../../CONTRIBUTING.md) देखें।
-
-## MCP और CI इंटीग्रेशन
-
-Athena `stdio` या लोकल लूपबैक HTTP पर 18 MCP टूल्स, 6 रिसोर्स और 4 वर्कफ़्लो प्रॉम्प्ट प्रदान करता है।
-
-```bash
-athena init-mcp cursor
-athena mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
-```
+## CI इंटीग्रेशन
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.1
+- uses: aaryanrwt/athena@v1.4.2
 ```
 
-अधिक जानकारी के लिए [docs/integrations.md](../../docs/integrations.md) देखें।
+## दस्तावेज़ और योगदान
 
-## बेंचमार्क
-
-सभी परिणाम वास्तविक ओपन-सोर्स कमिट इतिहास पर मापे गए हैं।
-
-**डिटरमिनिस्टिक कोर (बिना AI)**
-
-<p align="center">
-  <img src="../../assets/benchmarks-core.svg" alt="Athena डिटरमिनिस्टिक कोर बेंचमार्क" width="100%" />
-</p>
-
-**AI-सहायता प्राप्त रिपेयर (टेस्टिंग में प्रयुक्त संदर्भ मॉडल)**
-
-<p align="center">
-  <img src="../../assets/benchmarks-ai.svg" alt="Athena AI रिपेयर बेंचमार्क" width="100%" />
-</p>
-
-## दस्तावेज़
-
-- [CLI संदर्भ](../../docs/cli-examples.md)
-- [मूल्यांकन और कार्यप्रणाली](../../docs/evaluation.md)
-- [इंटीग्रेशन: CI, Docker, MCP, AI प्रोवाइडर](../../docs/integrations.md)
-- [चेंजलॉग](../../CHANGELOG.md)
-- [सुरक्षा नीति](../../SECURITY.md)
-- [योगदान गाइड](../../CONTRIBUTING.md)
-
-## Star हिस्ट्री
-
-<p align="center">
-  <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="Athena Star History" src="../../assets/star-history.svg" width="100%" /></a>
-</p>
+- [CLI संदर्भ](../cli-examples.md) · [मूल्यांकन](../evaluation.md) · [इंटीग्रेशन](../integrations.md) · [चेंजलॉग](../../CHANGELOG.md) · [सुरक्षा नीति](../../SECURITY.md) · [योगदान गाइड](../../CONTRIBUTING.md)
 
 ## लाइसेंस
 
-[Apache 2.0 लाइसेंस](../../LICENSE) के अंतर्गत जारी। रखरखाव: Aaryan Rawat।
+[Apache 2.0 लाइसेंस](../../LICENSE) के अंतर्गत। मेंटेनर: [Aaryan Rawat](https://github.com/aaryanrwt)।
