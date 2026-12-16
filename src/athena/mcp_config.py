@@ -8,14 +8,67 @@ from typing import Any
 
 from athena.security import AthenaValidationError, WINDOWS_RESERVED_NAMES, write_text_safely
 
-CLIENTS = ("claude-desktop", "cursor", "vscode")
+CLIENTS = ("claude-desktop", "cursor", "vscode", "claude-code")
 
 _SERVER_COMMAND = "athena"
 _SERVER_ARGS = ["mcp"]
+_CLAUDE_CODE_COMMAND = "uvx"
+_CLAUDE_CODE_ARGS = ["athena-mcp"]
 
 
-def build_mcp_config(client: str) -> dict[str, Any]:
+def _claude_code_root(allowed_root: str | Path | None) -> str:
+    """Return the workspace path embedded in the Claude Code preset."""
+    if allowed_root is None or str(allowed_root).strip() == "":
+        return str(Path.cwd())
+    return str(Path(allowed_root).expanduser())
+
+
+def _quote_cli_arg(value: str) -> str:
+    """Quote one argument for the printed ``claude mcp add`` shell command."""
+    if value and not any(ch.isspace() or ch in "\"'&|<>()" for ch in value):
+        return value
+    return '"' + value.replace('"', '\\"') + '"'
+
+
+def build_claude_code_config(allowed_root: str | Path | None = None) -> dict[str, Any]:
+    """Return the ``.mcp.json`` snippet for Claude Code (zero-install via uvx)."""
+    root = _claude_code_root(allowed_root)
+    return {
+        "mcpServers": {
+            "athena": {
+                "command": _CLAUDE_CODE_COMMAND,
+                "args": [*_CLAUDE_CODE_ARGS, "--allowed-root", root],
+            }
+        }
+    }
+
+
+def build_claude_code_add_command(allowed_root: str | Path | None = None) -> str:
+    """Return the equivalent ``claude mcp add`` command for Claude Code."""
+    root = _claude_code_root(allowed_root)
+    return (
+        f"claude mcp add athena -- {_CLAUDE_CODE_COMMAND} "
+        + " ".join([*_CLAUDE_CODE_ARGS, "--allowed-root", _quote_cli_arg(root)])
+    )
+
+
+def render_claude_code_setup(allowed_root: str | Path | None = None) -> str:
+    """Return the Claude Code registration command followed by its .mcp.json snippet."""
+    root = _claude_code_root(allowed_root)
+    snippet = json.dumps(build_claude_code_config(root), indent=2) + "\n"
+    return (
+        "# Register Athena with Claude Code\n"
+        f"{build_claude_code_add_command(root)}\n"
+        "\n"
+        "# Or add this to .mcp.json in your project root\n"
+        f"{snippet}"
+    )
+
+
+def build_mcp_config(client: str, allowed_root: str | Path | None = None) -> dict[str, Any]:
     """Return the JSON-serializable MCP configuration for a supported client."""
+    if client == "claude-code":
+        return build_claude_code_config(allowed_root)
     if client in ("claude-desktop", "cursor"):
         return {"mcpServers": {"athena": {"command": _SERVER_COMMAND, "args": list(_SERVER_ARGS)}}}
     if client == "vscode":
@@ -27,11 +80,16 @@ def build_mcp_config(client: str) -> dict[str, Any]:
     raise AthenaValidationError("UNKNOWN_MCP_CLIENT", f"Unsupported client '{client}'. Choose one of: {', '.join(CLIENTS)}.")
 
 
-def render_mcp_config(client: str) -> str:
-    return json.dumps(build_mcp_config(client), indent=2) + "\n"
+def render_mcp_config(client: str, allowed_root: str | Path | None = None) -> str:
+    return json.dumps(build_mcp_config(client, allowed_root), indent=2) + "\n"
 
 
-def write_mcp_config(client: str, target: str | Path, force: bool = False) -> Path:
+def write_mcp_config(
+    client: str,
+    target: str | Path,
+    force: bool = False,
+    allowed_root: str | Path | None = None,
+) -> Path:
     """Write the config to an explicit file path; never overwrites unless ``force`` is set."""
     raw = str(target).strip()
     if not raw or "\x00" in raw:
@@ -50,5 +108,5 @@ def write_mcp_config(client: str, target: str | Path, force: bool = False) -> Pa
             "FILE_EXISTS_OVERWRITE_DENIED",
             f"Target file '{resolved}' already exists. Pass --force to overwrite it.",
         )
-    write_text_safely(resolved, render_mcp_config(client), overwrite=force)
+    write_text_safely(resolved, render_mcp_config(client, allowed_root), overwrite=force)
     return resolved

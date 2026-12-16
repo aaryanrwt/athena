@@ -100,6 +100,50 @@ def test_init_mcp_blocks_git_metadata_and_directories(tmp_path, capsys):
     assert main(["init-mcp", "cursor", "--write", "--path", str(tmp_path)]) == 1
 
 
+def test_init_mcp_claude_code_prints_command_and_mcp_json(tmp_path, capsys):
+    root = tmp_path / "workspace"
+    assert main(["init-mcp", "claude-code", "--allowed-root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert f"claude mcp add athena -- uvx athena-mcp --allowed-root {root}" in out
+    data = json.loads(out[out.index("{"):])
+    assert data == build_mcp_config("claude-code", allowed_root=root)
+    assert data["mcpServers"]["athena"] == {
+        "command": "uvx",
+        "args": ["athena-mcp", "--allowed-root", str(root)],
+    }
+
+
+def test_init_mcp_claude_code_write_writes_json_only(tmp_path, capsys):
+    target = tmp_path / ".mcp.json"
+    root = tmp_path / "workspace"
+    assert main(["init-mcp", "claude-code", "--write", "--path", str(target),
+                 "--allowed-root", str(root)]) == 0
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert data["mcpServers"]["athena"]["command"] == "uvx"
+    assert data["mcpServers"]["athena"]["args"] == ["athena-mcp", "--allowed-root", str(root)]
+    status = json.loads(capsys.readouterr().out)
+    assert status["status"] == "ok"
+    assert status["client"] == "claude-code"
+
+
+def test_init_mcp_claude_code_defaults_to_current_directory(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init-mcp", "claude-code"]) == 0
+    out = capsys.readouterr().out
+    assert f"claude mcp add athena -- uvx athena-mcp --allowed-root {tmp_path}" in out
+    data = json.loads(out[out.index("{"):])
+    assert data["mcpServers"]["athena"]["args"][-1] == str(tmp_path)
+
+
+def test_init_mcp_claude_code_quotes_root_with_spaces_in_command(tmp_path, capsys):
+    root = tmp_path / "my repo"
+    assert main(["init-mcp", "claude-code", "--allowed-root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert f'--allowed-root "{root}"' in out
+    data = json.loads(out[out.index("{"):])
+    assert data["mcpServers"]["athena"]["args"] == ["athena-mcp", "--allowed-root", str(root)]
+
+
 # ------------------------------------------------------------------- SARIF
 
 def test_sarif_structure_from_synthetic_report():
