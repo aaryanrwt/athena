@@ -10,6 +10,7 @@ import subprocess
 import sys
 from importlib import metadata as importlib_metadata
 from pathlib import Path
+from typing import Any
 
 from athena import __version__
 from athena.ai_providers import SUPPORTED_AI_PROVIDERS, discover_ai_providers
@@ -47,6 +48,32 @@ from athena.verify_fix import detect_available_toolchains, run_closed_loop_repai
 def _print_error(code: str, message: str, *, exit_code: int = 2) -> int:
     print(json.dumps({"status": "error", "error_code": code, "error_message": message}, indent=2))
     return exit_code
+
+
+def _markdown_code_cell(value: str) -> str:
+    """Keep repository names and paths literal in a single GitHub Markdown cell."""
+    text = " ".join(value.splitlines()).replace("|", r"\|")
+    fence = "`"
+    while fence in text:
+        fence += "`"
+    if text.startswith("`") or text.endswith("`"):
+        text = f" {text} "
+    return f"{fence}{text}{fence}"
+
+
+def _affected_tests_markdown(result: dict[str, Any]) -> str:
+    if not result["selected_tests"]:
+        return "No affected tests on this page." if result["selected_count"] else "No affected tests found."
+
+    rows = ["| Rank | Test File | Score | Reasons |", "| ---: | --- | ---: | --- |"]
+    for rank, item in enumerate(result["selected_tests"], start=result["offset"] + 1):
+        path = _markdown_code_cell(item["test_file"])
+        reason = item["reason"].replace("_", " ").capitalize()
+        matches = [*item.get("matched_modules", []), *item.get("matched_symbols", [])]
+        if matches:
+            reason += ": " + ", ".join(_markdown_code_cell(name) for name in dict.fromkeys(matches))
+        rows.append(f"| {rank} | {path} | {item['relevance_score']:.2f} | {reason} |")
+    return "\n".join(rows)
 
 
 def _run_doctor(repo_path: str, cache_dir: str | None) -> dict[str, object]:
@@ -322,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
     p_tests.add_argument("--target", default="HEAD", help="Target revision (HEAD, tag, branch, or WORKING_TREE)")
     p_tests.add_argument("--offset", type=int, default=0, help="Start item offset (default: 0)")
     p_tests.add_argument("--limit", type=int, default=None, help="Maximum tests to return (1..500)")
+    p_tests.add_argument("--format", choices=["json", "markdown"], default="json", help="Output as JSON (default) or a Markdown table")
 
     # doctor command (v1.3.2+)
     p_doc = sub.add_parser("doctor", help="Check Python, Git, MCP SDK, Rust kernel, Tree-sitter, cache, and repo readiness")
@@ -630,7 +658,10 @@ def main(argv: list[str] | None = None) -> int:
                 offset=args.offset,
                 limit=args.limit,
             )
-            print(json.dumps(res, indent=2))
+            if args.format == "markdown" and res.get("status") == "ok":
+                print(_affected_tests_markdown(res))
+            else:
+                print(json.dumps(res, indent=2))
             return 0 if res.get("status") == "ok" else 1
         except AthenaValidationError as exc:
             return _print_error(exc.code, exc.message, exit_code=2)

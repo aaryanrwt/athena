@@ -307,6 +307,34 @@ def test_validation_fixes_and_bounded_pagination(
     assert len(cli_tests["selected_tests"]) == 1 and cli_tests["has_more"] is True
 
 
+def test_affected_tests_markdown(sample_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["affected-tests", str(sample_repo), "--base", "v1.0.0", "--target", "v1.1.0"]
+    assert cli_main([*args, "--format", "json"]) == 0
+    second = json.loads(capsys.readouterr().out)["selected_tests"][1]
+
+    assert cli_main([*args, "--format", "markdown", "--offset", "1", "--limit", "1"]) == 0
+    header, _, row = capsys.readouterr().out.splitlines()
+    assert header == "| Rank | Test File | Score | Reasons |"
+    assert row.startswith(f"| 2 | `{second['test_file']}` | {second['relevance_score']:.2f} | ")
+    assert "References changed module or symbol" in row and "`charge`" in row
+
+    assert cli_main([*args, "--format", "markdown", "--offset", "2"]) == 0
+    assert capsys.readouterr().out.strip() == "No affected tests on this page."
+    assert cli_main([*args, "--format", "markdown", "--limit", "0"]) == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "error"
+
+
+def test_affected_tests_markdown_keeps_paths_in_one_cell(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    item = {"test_file": "tests/test_a|b`c\nd.py", "reason": "test_file_modified", "relevance_score": 1000}
+    result = {"status": "ok", "offset": 0, "selected_count": 1, "selected_tests": [item]}
+    monkeypatch.setattr("athena.test_selector.predict_affected_tests", lambda *args, **kwargs: result)
+    assert cli_main(["affected-tests", "--format", "markdown"]) == 0
+    _, _, row = capsys.readouterr().out.splitlines()
+    assert row == r"| 1 | ``tests/test_a\|b`c d.py`` | 1000.00 | Test file modified |"
+
+
 def test_mcp_resources_prompts_toolsets_titles_and_transport_guards(
     sample_repo: Path,
     tmp_path: Path,

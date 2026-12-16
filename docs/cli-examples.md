@@ -345,6 +345,16 @@ athena affected-tests . --base main --target HEAD --offset 0 --limit 25
 
 Ranks unit and E2E test files across all 14 languages using diff tokens, IDF weighting, 1-hop caller propagation (even standalone when changing an API file whose callers are covered by tests), fixture/source-helper exclusions, and bounded pagination (`has_more`, `partial`).
 
+Output defaults to JSON. Use `--format markdown` for a pull request description or a GitHub Actions job summary. Ranks start at `--offset` + 1.
+
+```bash
+athena affected-tests examples/demo_repo --base v0.1.0 --target v0.2.0 --format markdown
+```
+
+| Rank | Test File | Score | Reasons |
+| ---: | --- | ---: | --- |
+| 1 | `tests/test_billing.py` | 330.00 | References changed module or symbol: `billing` |
+
 ### 15. Technical Debt Ledger (`v1.3.0+`)
 
 ```bash
