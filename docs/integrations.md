@@ -115,3 +115,38 @@ If `ANTHROPIC_BASE_URL` points to an unreachable local proxy (for example `http:
 2. Tag a release (for example `v1.4.1`) and move a major tag (`v1`) to it.
 3. On the release page choose *Publish this Action to the GitHub Marketplace*,
    pick a category, and accept the Marketplace developer agreement.
+
+## Troubleshooting & FAQ
+
+**My client says `uvx: command not found`.** Run `uvx --version` in a terminal.
+If it is missing, install uv with `python -m pip install uv` and restart the
+client. If only the client fails, set its `command` to the full path printed by
+`command -v uvx` (macOS/Linux) or `(Get-Command uvx).Source` (PowerShell).
+
+**Does MCP require Python 3.10?** Athena uses its built-in JSON-RPC server
+on Python 3.9 for both stdio and Streamable HTTP. To use the official MCP
+SDK, run Athena with Python 3.10 or newer, for example
+`uvx --python 3.11 --from athena-mcp athena mcp`.
+
+**How do I pass a Windows path with spaces?** Use the `athena mcp` subcommand
+for `--allowed-root`. Replace the example with an existing project folder.
+Keep the entire path in one JSON argument, with backslashes escaped:
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "athena-mcp", "athena", "mcp", "--allowed-root", "C:\\Work\\My Project"]
+}
+```
+
+**Why can't verification find my project's packages?** To select the project's
+Python interpreter explicitly, run one of these from the project root before
+launching Athena, or set the same absolute path in your client's environment:
+
+```sh
+export ATHENA_TARGET_PYTHON="$PWD/.venv/bin/python"
+```
+
+```powershell
+$env:ATHENA_TARGET_PYTHON = (Resolve-Path ".venv\Scripts\python.exe").Path
+```
