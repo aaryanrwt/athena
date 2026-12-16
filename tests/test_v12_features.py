@@ -104,7 +104,8 @@ def test_init_mcp_claude_code_prints_command_and_mcp_json(tmp_path, capsys):
     root = tmp_path / "workspace"
     assert main(["init-mcp", "claude-code", "--allowed-root", str(root)]) == 0
     out = capsys.readouterr().out
-    assert f"claude mcp add athena -- uvx athena-mcp --allowed-root {root}" in out
+    expected_root = f'"{root}"' if " " in str(root) else str(root)
+    assert f"claude mcp add athena -- uvx athena-mcp --allowed-root {expected_root}" in out
     data = json.loads(out[out.index("{"):])
     assert data == build_mcp_config("claude-code", allowed_root=root)
     assert data["mcpServers"]["athena"] == {
@@ -130,7 +131,8 @@ def test_init_mcp_claude_code_defaults_to_current_directory(tmp_path, monkeypatc
     monkeypatch.chdir(tmp_path)
     assert main(["init-mcp", "claude-code"]) == 0
     out = capsys.readouterr().out
-    assert f"claude mcp add athena -- uvx athena-mcp --allowed-root {tmp_path}" in out
+    expected_root = f'"{tmp_path}"' if " " in str(tmp_path) else str(tmp_path)
+    assert f"claude mcp add athena -- uvx athena-mcp --allowed-root {expected_root}" in out
     data = json.loads(out[out.index("{"):])
     assert data["mcpServers"]["athena"]["args"][-1] == str(tmp_path)
 
