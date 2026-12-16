@@ -296,12 +296,13 @@ athena init-mcp cursor
 athena init-mcp claude-desktop
 athena init-mcp vscode
 athena init-mcp claude-code --allowed-root /path/to/your/repo
+athena init-mcp zed --allowed-root "/path/to/your repo"
 
 # Or write directly to configuration file safely:
 athena init-mcp cursor --write --path .cursor/mcp.json
 ```
 
-Prints or safely writes configuration JSON for Cursor, Claude Desktop, VS Code, or Claude Code. The `claude-code` preset prints the matching `claude mcp add` command and a `.mcp.json` snippet using `uvx athena-mcp --allowed-root <path>` (`--allowed-root` defaults to the current directory). Never overwrites existing files without `--force`.
+Prints or safely writes configuration JSON for Cursor, Claude Desktop, VS Code, Claude Code, or Zed. The Zed preset uses `context_servers` and `uvx athena-mcp --allowed-root <path>`; put it in Zed's settings file. The `claude-code` preset prints the matching `claude mcp add` command and a `.mcp.json` snippet using the same command (`--allowed-root` defaults to the current directory). Never overwrites existing files without `--force`.
 
 ### 10. Export Breaking Changes in SARIF 2.1.0 for CI & Code Scanning
 

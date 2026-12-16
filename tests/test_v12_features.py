@@ -137,6 +137,16 @@ def test_init_mcp_claude_code_defaults_to_current_directory(tmp_path, monkeypatc
     assert data["mcpServers"]["athena"]["args"][-1] == str(tmp_path)
 
 
+def test_init_mcp_zed_keeps_root_with_spaces_as_one_argument(tmp_path, capsys):
+    root = tmp_path / "my repo"
+    assert main(["init-mcp", "zed", "--allowed-root", str(root)]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["context_servers"]["athena"] == {
+        "command": "uvx",
+        "args": ["athena-mcp", "--allowed-root", str(root)],
+    }
+
+
 def test_init_mcp_claude_code_quotes_root_with_spaces_in_command(tmp_path, capsys):
     root = tmp_path / "my repo"
     assert main(["init-mcp", "claude-code", "--allowed-root", str(root)]) == 0
