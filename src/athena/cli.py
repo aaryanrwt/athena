@@ -28,7 +28,7 @@ from athena.mcp_server import (
     run_mcp_server,
     run_mcp_stdio_server,
 )
-from athena.mcp_config import render_mcp_config, write_mcp_config
+from athena.mcp_config import CLIENTS, render_claude_code_setup, render_mcp_config, write_mcp_config
 from athena.remediation import generate_fix_plan
 from athena.sarif import breaking_report_to_sarif
 from athena.security import (
@@ -247,7 +247,12 @@ def main(argv: list[str] | None = None) -> int:
 
     # init-mcp command
     p_init = sub.add_parser("init-mcp", help="Print or write ready MCP client configuration JSON")
-    p_init.add_argument("client", choices=["claude-desktop", "cursor", "vscode"], help="Target MCP client")
+    p_init.add_argument("client", choices=list(CLIENTS), help="Target MCP client")
+    p_init.add_argument(
+        "--allowed-root",
+        default=None,
+        help="Workspace root embedded in the claude-code preset (default: current directory)",
+    )
     p_init.add_argument("--write", action="store_true", help="Write the config to --path instead of printing it")
     p_init.add_argument("--path", default=None, help="Explicit target file path (required with --write)")
     p_init.add_argument("--force", action="store_true", help="Allow overwriting an existing --path file")
@@ -485,8 +490,12 @@ def main(argv: list[str] | None = None) -> int:
                     print(json.dumps({"status": "error", "error_code": "PATH_REQUIRED",
                                       "error_message": "--write requires an explicit --path <file>."}, indent=2))
                     return 2
-                written = write_mcp_config(args.client, args.path, force=args.force)
+                written = write_mcp_config(
+                    args.client, args.path, force=args.force, allowed_root=args.allowed_root
+                )
                 print(json.dumps({"status": "ok", "client": args.client, "written_to": str(written)}, indent=2))
+            elif args.client == "claude-code":
+                print(render_claude_code_setup(args.allowed_root), end="")
             else:
                 print(render_mcp_config(args.client), end="")
             return 0
