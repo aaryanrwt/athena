@@ -70,6 +70,43 @@ repos:
 
 The hook runs `athena check --staged`.
 
+## Claude Code `PreToolUse` hook (hard local guardrail)
+
+MCP tools alone are advisory when an agent has unrestricted `Bash` access and can run `git commit` or `git push` directly. Add this tested `PreToolUse` hook to `.claude/settings.json` in your project root to intercept `Bash` calls matching `git commit` or `git push` and run `athena check --staged` before the command executes:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json, re, subprocess, sys; d = json.load(sys.stdin); cmd = (d.get(\"tool_input\") or {}).get(\"command\") or \"\"; m = re.search(r\"(?:^|[;&|\\n])\\s*git(?:\\s+(?:-[Cc]\\s+\\S+|-\\S+))*\\s+(?:commit|push)\\b\", cmd); r = subprocess.run([\"athena\", \"check\", \"--staged\"], cwd=d.get(\"cwd\") or None, capture_output=True, text=True) if m else None; sys.stderr.write((r.stdout or \"\") + (r.stderr or \"\")) if r and r.returncode == 1 else None; sys.exit(2 if r and r.returncode == 1 else 0)'"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+How it works:
+
+- Reads the Claude Code hook JSON payload from `stdin` and inspects `tool_input.command` (no `jq` required).
+- Matches `git commit` and `git push` commands (including global flags such as `git -C <dir> commit` and chained commands like `git add . && git commit`), while ignoring unrelated commands (`git status`, `git diff`, `git log --grep="commit"`, `pytest`).
+- Runs `athena check --staged` in the hook `cwd`. When breaking changes are detected (`athena` exits `1`), the hook writes the findings to `stderr` and exits with **code `2`**, causing Claude Code to block the tool call and return the report to the agent.
+- You can generate this snippet directly from the CLI with:
+
+```bash
+athena init-mcp claude-code --with-hook
+# Or write both .mcp.json and .claude/settings.json safely:
+athena init-mcp claude-code --with-hook --write --path .mcp.json
+```
+
+> **Notes:** On Windows, replace `python3` with `python` (or the full path to the Python interpreter where `athena` is installed). Because `athena check --staged` analyzes staged changes, pair this hook with the `pre-commit` hook above if you also want to guard `git commit -a` workflows that stage files during commit.
+
 ## Athena + AI Closed-Loop Repair & Standalone Verification
 
 Athena pairs **standalone deterministic analysis & mechanical fixes** (`athena fix` + `athena verify-fix`, zero LLM—built for breaking-change detection, caller tracing, impacted test selection, fail-closed verification, and zero-false-edit mechanical codemods such as 1-to-1 renames, kwarg renames, 2-arg swaps, `None` guards, and docstrings) with **`Athena + AI` repair** (`athena repair` / MCP `prepare_ai_repair_tasks` -> `verify_fix` or `run_ai_repair`, built for semantic, type, and multi-file contract migrations) across all **14 languages**:
