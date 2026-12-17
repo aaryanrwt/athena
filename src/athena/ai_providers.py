@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -20,7 +21,7 @@ import subprocess  # nosec B404
 import sys
 import time
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Sequence
 from urllib.parse import urlparse
 
 _REAL_SUBPROCESS_RUN = subprocess.run
@@ -88,6 +89,19 @@ class CallerContextSlice(BaseModel):
     end_line: int = Field(ge=1)
     context_window: str
     file_imports: str = ""
+    source_sha256: str = ""
+
+
+class StaleContextSliceError(AthenaValidationError):
+    """Raised when cached repair context slices no longer match the files on disk."""
+
+    def __init__(self, drifted_files: list[str]) -> None:
+        self.drifted_files = list(dict.fromkeys(drifted_files))
+        joined = ", ".join(self.drifted_files)
+        super().__init__(
+            "stale_context_slice",
+            f"Stale context slice(s) detected; file(s) changed on disk since extraction: {joined}. Refresh context slices before dispatching to the AI provider.",
+        )
 
 
 class AIRepairTask(BaseModel):
@@ -406,6 +420,17 @@ def _enclosing_py_block_bounds(lines: list[str], line_number: int, max_span: int
     return max(best[0], line_number - half), min(best[1], line_number + half)
 
 
+def _disk_file_sha256(repo_root: Path, rel_path: str) -> str | None:
+    """Return the SHA-256 hex digest of ``rel_path`` on disk, or ``None`` if absent/unsafe."""
+    target = repo_root / rel_path
+    if not (is_safe_repo_file(repo_root, target) and target.is_file()):
+        return None
+    try:
+        return hashlib.sha256(target.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def _read_bounded_slice(
     repo_root: Path,
     extraction: RawRangeExtraction,
@@ -413,19 +438,32 @@ def _read_bounded_slice(
     line_number: int,
     radius: int,
     file_cache: dict[str, list[str]],
-) -> tuple[int, int, str, str, int]:
-    """Return (start_line, end_line, numbered_slice, file_imports, full_file_chars)."""
+    sha_cache: dict[str, str] | None = None,
+) -> tuple[int, int, str, str, int, str]:
+    """Return (start_line, end_line, numbered_slice, file_imports, full_file_chars, source_sha256)."""
     if rel_path not in file_cache:
         target = repo_root / rel_path
         if is_safe_repo_file(repo_root, target) and target.is_file():
-            text = decode_bytes_safely(target.read_bytes())
+            raw_bytes = target.read_bytes()
+            text = decode_bytes_safely(raw_bytes)
+            if sha_cache is not None:
+                sha_cache[rel_path] = hashlib.sha256(raw_bytes).hexdigest()
         else:
             text = extraction.target_blobs.get(rel_path) or ""
+            if sha_cache is not None:
+                sha_cache[rel_path] = ""
         file_cache[rel_path] = text.splitlines()
+    if sha_cache is not None and rel_path not in sha_cache:
+        sha_cache[rel_path] = _disk_file_sha256(repo_root, rel_path) or ""
+    source_sha256 = (
+        sha_cache[rel_path]
+        if sha_cache is not None
+        else (_disk_file_sha256(repo_root, rel_path) or "")
+    )
     lines = file_cache[rel_path]
     full_chars = sum(len(l) + 1 for l in lines)
     if not lines:
-        return 1, 1, "", "", 0
+        return 1, 1, "", "", 0, source_sha256
     s_ln = max(1, line_number - radius)
     e_ln = min(len(lines), line_number + radius)
     if rel_path.endswith(".py"):
@@ -438,7 +476,7 @@ def _read_bounded_slice(
                 e_ln = min(len(lines), line_number + 30)
     numbered = "\n".join(f"L{idx}: {lines[idx - 1]}" for idx in range(s_ln, e_ln + 1))
     imports_hdr = _extract_leading_imports(lines, s_ln)
-    return s_ln, e_ln, redact_secrets(numbered), imports_hdr, full_chars
+    return s_ln, e_ln, redact_secrets(numbered), imports_hdr, full_chars, source_sha256
 
 
 _ERROR_LOC_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -631,6 +669,59 @@ def extract_error_file_locations(
     return locations
 
 
+def _refresh_context_slices(
+    repo_root: Path,
+    extraction: RawRangeExtraction,
+    slices: list[CallerContextSlice],
+    context_radius: int,
+    file_cache: dict[str, list[str]],
+    sha_cache: dict[str, str],
+) -> list[CallerContextSlice]:
+    """Re-slice cached contexts from current disk bytes and stamp updated SHA-256 digests."""
+    refreshed: list[CallerContextSlice] = []
+    for cs in slices:
+        s_ln, e_ln, window_txt, imports_hdr, _, source_sha256 = _read_bounded_slice(
+            repo_root, extraction, cs.file_path, cs.line_number, context_radius, file_cache, sha_cache
+        )
+        if not window_txt:
+            continue
+        refreshed.append(
+            cs.model_copy(
+                update={
+                    "start_line": s_ln,
+                    "end_line": e_ln,
+                    "context_window": window_txt,
+                    "file_imports": imports_hdr,
+                    "source_sha256": source_sha256,
+                }
+            )
+        )
+    return refreshed
+
+
+def verify_context_slices_fresh(
+    repo_root: Path,
+    tasks: Sequence[AIRepairTask] | AIRepairTask,
+) -> list[str]:
+    """Fail closed if any hashed CallerContextSlice no longer matches the file on disk."""
+    task_list = [tasks] if isinstance(tasks, AIRepairTask) else list(tasks)
+    disk_hashes: dict[str, str | None] = {}
+    drifted_files: list[str] = []
+
+    for task in task_list:
+        for cs in (*task.target_callers, *task.candidate_context):
+            if not cs.source_sha256:
+                continue
+            if cs.file_path not in disk_hashes:
+                disk_hashes[cs.file_path] = _disk_file_sha256(repo_root, cs.file_path)
+            if disk_hashes[cs.file_path] != cs.source_sha256:
+                drifted_files.append(cs.file_path)
+
+    if drifted_files:
+        raise StaleContextSliceError(drifted_files)
+    return list(disk_hashes.keys())
+
+
 def augment_repair_tasks_with_error_slices(
     repo_root: Path,
     extraction: RawRangeExtraction,
@@ -647,29 +738,18 @@ def augment_repair_tasks_with_error_slices(
 
     updated = [t.model_copy(deep=True) for t in tasks]
     file_cache: dict[str, list[str]] = {}
+    sha_cache: dict[str, str] = {}
 
     # On iteration 2+, always refresh existing slices from current disk lines so the model
     # never sees stale pre-edit text from an earlier iteration.
     if refresh_existing:
         for t in updated:
-            refreshed: list[CallerContextSlice] = []
-            for cs in t.target_callers:
-                s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
-                    repo_root, extraction, cs.file_path, cs.line_number, context_radius, file_cache
-                )
-                if not window_txt:
-                    continue
-                refreshed.append(
-                    cs.model_copy(
-                        update={
-                            "start_line": s_ln,
-                            "end_line": e_ln,
-                            "context_window": window_txt,
-                            "file_imports": imports_hdr,
-                        }
-                    )
-                )
-            t.target_callers = refreshed
+            t.target_callers = _refresh_context_slices(
+                repo_root, extraction, t.target_callers, context_radius, file_cache, sha_cache
+            )
+            t.candidate_context = _refresh_context_slices(
+                repo_root, extraction, t.candidate_context, context_radius, file_cache, sha_cache
+            )
 
     if not feedback_text.strip():
         return [redact_model(t) for t in updated]
@@ -694,8 +774,8 @@ def augment_repair_tasks_with_error_slices(
             for cs in target_task.target_callers
         )
         if not already_covered:
-            s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
-                repo_root, extraction, rel_file, line_no, context_radius, file_cache
+            s_ln, e_ln, window_txt, imports_hdr, _, source_sha256 = _read_bounded_slice(
+                repo_root, extraction, rel_file, line_no, context_radius, file_cache, sha_cache
             )
             if not window_txt:
                 continue
@@ -710,6 +790,7 @@ def augment_repair_tasks_with_error_slices(
                     end_line=e_ln,
                     context_window=window_txt,
                     file_imports=imports_hdr,
+                    source_sha256=source_sha256,
                 ),
             )
 
@@ -736,6 +817,7 @@ def _collect_readonly_candidate_context(
     affected_tests: list[str],
     file_cache: dict[str, list[str]],
     *,
+    sha_cache: dict[str, str] | None = None,
     context_radius: int = 12,
     max_candidates: int = 3,
 ) -> list[CallerContextSlice]:
@@ -819,8 +901,8 @@ def _collect_readonly_candidate_context(
                 break
         if hit_line is None:
             continue
-        s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
-            repo_root, extraction, rel_p, hit_line, context_radius, file_cache
+        s_ln, e_ln, window_txt, imports_hdr, _, source_sha256 = _read_bounded_slice(
+            repo_root, extraction, rel_p, hit_line, context_radius, file_cache, sha_cache
         )
         if not window_txt:
             continue
@@ -834,6 +916,7 @@ def _collect_readonly_candidate_context(
                 end_line=e_ln,
                 context_window=window_txt,
                 file_imports=imports_hdr,
+                source_sha256=source_sha256,
             )
         )
         if len(slices) >= max_candidates:
@@ -958,6 +1041,7 @@ def build_ai_repair_tasks(
     )
 
     file_cache: dict[str, list[str]] = {}
+    sha_cache: dict[str, str] = {}
     tasks: list[AIRepairTask] = []
     raw_chars_total = 0
     emitted_chars_total = 0
@@ -984,8 +1068,8 @@ def build_ai_repair_tasks(
         )[:20]
         for c in prioritized_callers:
             _account_file(c.caller_file)
-            s_ln, e_ln, window_txt, imports_hdr, _ = _read_bounded_slice(
-                repo_root, extraction, c.caller_file, c.line_number, context_radius, file_cache
+            s_ln, e_ln, window_txt, imports_hdr, _, source_sha256 = _read_bounded_slice(
+                repo_root, extraction, c.caller_file, c.line_number, context_radius, file_cache, sha_cache
             )
             if window_txt:
                 caller_slices.append(
@@ -998,6 +1082,7 @@ def build_ai_repair_tasks(
                         end_line=e_ln,
                         context_window=window_txt,
                         file_imports=imports_hdr,
+                        source_sha256=source_sha256,
                     )
                 )
 
@@ -1032,6 +1117,7 @@ def build_ai_repair_tasks(
             existing_files=set(allowed_files),
             affected_tests=(affected_tests or [])[:8],
             file_cache=file_cache,
+            sha_cache=sha_cache,
             context_radius=min(12, context_radius),
             max_candidates=3,
         )
@@ -1682,6 +1768,7 @@ def invoke_ai_provider_for_task(
             summary=f"Handed task `{task.task_id}` (`{task.symbol_name}`) to IDE/MCP agent session.",
         )
 
+    verify_context_slices_fresh(repo_root, [task])
     prompt = _build_ai_repair_prompt(task, feedback=feedback)
     chosen_model = model or resolved.default_model
 
