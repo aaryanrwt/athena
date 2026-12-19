@@ -245,6 +245,7 @@ class PotentialBreakingChangeFinding(BaseModel):
     affected_symbol: str | None = None
     file_path: str
     change_kind: str
+    break_category: Literal["hard_call_break", "advisory"] = "hard_call_break"
     old_signature: str | None = None
     new_signature: str | None = None
     is_public_api_export: bool = False
@@ -328,6 +329,8 @@ class BreakingChangeReport(BaseModel):
         "not guaranteed diagnoses. Observed AST/diff facts are separated from model interpretations."
     )
     total_potential_breaking_changes: int = 0
+    hard_call_breaks_count: int = 0
+    advisories_count: int = 0
     potential_breaking_changes: list[PotentialBreakingChangeFinding] = Field(default_factory=list)
     untested_modified_symbols: list[str] = Field(default_factory=list)
     unresolved_dynamic_calls: list[UnresolvedDynamicCallItem] = Field(default_factory=list)

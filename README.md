@@ -190,9 +190,10 @@ To try the repository map without a separate CLI installation, run
 athena map .
 athena graph . --query "auth"
 
-# Detect breaking changes, affected callers, and generate a static HTML blast-radius map
+# Detect breaking changes, affected callers, and generate a dark-mode zero-JS HTML blast-radius map
 athena check --staged
-athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
+athena breaking-changes . --base main --target HEAD --hard-only
+athena report . --html --base main --target HEAD --output blast-radius.html
 
 # Preview deterministic fixes and find impacted tests
 athena fix . --base main --target HEAD --format diff
@@ -244,7 +245,7 @@ GitHub Actions (live on [GitHub Marketplace](https://github.com/marketplace/acti
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.2
+- uses: aaryanrwt/athena@v1.4.3
 ```
 
 Docker, pre-commit hooks, optional Rust acceleration, and provider configuration are covered in [docs/integrations.md](docs/integrations.md).

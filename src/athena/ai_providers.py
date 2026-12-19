@@ -420,6 +420,16 @@ def _enclosing_py_block_bounds(lines: list[str], line_number: int, max_span: int
     return max(best[0], line_number - half), min(best[1], line_number + half)
 
 
+TEST_CONFIG_FILENAMES: frozenset[str] = frozenset(
+    {"conftest.py", "pyproject.toml", "pytest.ini", "setup.cfg", "tox.ini"}
+)
+
+
+def is_test_config_path(rel_path: str) -> bool:
+    """Return True if ``rel_path`` is a test-affecting config file that must never be auto-edited."""
+    return Path(rel_path.replace("\\", "/")).name.lower() in TEST_CONFIG_FILENAMES
+
+
 def _disk_file_sha256(repo_root: Path, rel_path: str) -> str | None:
     """Return the SHA-256 hex digest of ``rel_path`` on disk, or ``None`` if absent/unsafe."""
     target = repo_root / rel_path
@@ -795,6 +805,8 @@ def augment_repair_tasks_with_error_slices(
             )
 
         if rel_file not in target_task.allowed_files:
+            if is_test_config_path(rel_file):
+                continue
             try:
                 validate_safe_output_path(repo_root, rel_file, overwrite=True)
             except AthenaValidationError:

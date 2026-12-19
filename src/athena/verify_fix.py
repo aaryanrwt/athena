@@ -7,6 +7,7 @@ working-tree rollback when verification gates fail.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ import subprocess  # nosec B404
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Literal
 
@@ -27,6 +29,7 @@ from athena.ai_providers import (
     AIProviderPatchResult,
     AIRepairTask,
     SUPPORTED_AI_PROVIDERS,
+    TEST_CONFIG_FILENAMES,
     augment_repair_tasks_with_error_slices,
     build_ai_repair_tasks,
     extract_error_file_locations,
@@ -1072,11 +1075,128 @@ def _python_typecheck_configured(repo_root: Path) -> tuple[bool, bool]:
     return has_mypy, has_pyright
 
 
+_IGNORED_CONFIG_DIRS: frozenset[str] = frozenset(
+    {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", "dist", "build"}
+)
+
+
+def fingerprint_test_config_files(repo_root: Path) -> dict[str, str]:
+    """Return ``{rel_posix_path: sha256_hex}`` for all test-affecting config files in ``repo_root``."""
+    hashes: dict[str, str] = {}
+    if not repo_root.is_dir():
+        return hashes
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = [d for d in dirnames if d not in _IGNORED_CONFIG_DIRS]
+        for fname in filenames:
+            if fname.lower() not in TEST_CONFIG_FILENAMES:
+                continue
+            full = Path(dirpath) / fname
+            try:
+                rel = full.relative_to(repo_root).as_posix()
+                hashes[rel] = hashlib.sha256(full.read_bytes()).hexdigest()
+            except OSError:
+                continue
+    return dict(sorted(hashes.items()))
+
+
+def detect_test_config_drift(baseline: dict[str, str], current: dict[str, str]) -> list[str]:
+    """Return list of test-config files that were modified, added or deleted since ``baseline``."""
+    drifted: list[str] = []
+    for path in sorted(set(baseline) | set(current)):
+        if baseline.get(path) != current.get(path):
+            drifted.append(path)
+    return drifted
+
+
+def parse_junit_xml_outcomes(xml_path: Path) -> dict[str, Any]:
+    """Parse pytest JUnit XML into collected test IDs and outcome sets."""
+    test_ids: list[str] = []
+    passed: list[str] = []
+    skipped: list[str] = []
+    failed: list[str] = []
+    errors: list[str] = []
+    if not xml_path.is_file():
+        return {
+            "test_ids": test_ids,
+            "passed": passed,
+            "skipped": skipped,
+            "failed": failed,
+            "errors": errors,
+            "skipped_count": 0,
+        }
+    try:
+        root = ET.parse(xml_path).getroot()  # nosec B314 - parses pytest's own local temp junitxml
+    except (ET.ParseError, OSError):
+        return {
+            "test_ids": test_ids,
+            "passed": passed,
+            "skipped": skipped,
+            "failed": failed,
+            "errors": errors,
+            "skipped_count": 0,
+        }
+    for tc in root.iter("testcase"):
+        cls = tc.attrib.get("classname") or ""
+        name = tc.attrib.get("name") or ""
+        tid = f"{cls}::{name}" if cls else name
+        if not tid:
+            continue
+        test_ids.append(tid)
+        if tc.find("error") is not None:
+            errors.append(tid)
+        elif tc.find("failure") is not None:
+            failed.append(tid)
+        elif tc.find("skipped") is not None:
+            skipped.append(tid)
+        else:
+            passed.append(tid)
+    return {
+        "test_ids": sorted(set(test_ids)),
+        "passed": sorted(set(passed)),
+        "skipped": sorted(set(skipped)),
+        "failed": sorted(set(failed)),
+        "errors": sorted(set(errors)),
+        "skipped_count": len(set(skipped)),
+    }
+
+
+def diff_junit_outcomes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    """Fail-closed diff comparing post-edit JUnit XML outcomes against a baseline run."""
+    issues: list[str] = []
+    base_ids = set(baseline.get("test_ids") or ())
+    curr_ids = set(current.get("test_ids") or ())
+    dropped = sorted(base_ids - curr_ids)
+    if dropped:
+        preview = ", ".join(dropped[:5])
+        suffix = f" (+{len(dropped) - 5} more)" if len(dropped) > 5 else ""
+        issues.append(f"Baseline test case(s) disappeared from pytest collection: {preview}{suffix}.")
+
+    base_passed = set(baseline.get("passed") or ())
+    curr_passed = set(current.get("passed") or ())
+    lost_passed = sorted(base_passed - curr_passed)
+    if lost_passed:
+        preview = ", ".join(lost_passed[:5])
+        suffix = f" (+{len(lost_passed) - 5} more)" if len(lost_passed) > 5 else ""
+        issues.append(f"Previously passing test case(s) no longer pass: {preview}{suffix}.")
+
+    base_skipped = int(baseline.get("skipped_count") or 0)
+    curr_skipped = int(current.get("skipped_count") or 0)
+    if curr_skipped > base_skipped:
+        new_skips = sorted(set(current.get("skipped") or ()) - set(baseline.get("skipped") or ()))
+        preview = ", ".join(new_skips[:5])
+        detail = f" ({preview})" if preview else ""
+        issues.append(
+            f"Skipped/xfailed test count increased from {base_skipped} to {curr_skipped}{detail}."
+        )
+    return issues
+
+
 def _run_specs(
     repo_root: Path,
     specs: list[dict[str, Any]],
     *,
     timeout_sec: int,
+    junit_out: dict[str, Any] | None = None,
 ) -> list[CommandCheckResult]:
     results: list[CommandCheckResult] = []
     stopped_groups: set[str] = set()
@@ -1097,13 +1217,32 @@ def _run_specs(
             continue
         if sp.get("create_dir"):
             Path(str(sp["create_dir"])).mkdir(parents=True, exist_ok=True)
-        res = _exec_check_cmd(
-            sp["tool"],
-            cmd,
-            repo_root,
-            timeout_sec=int(sp.get("timeout_sec") or timeout_sec),
-            extra_env=sp.get("extra_env"),
-        )
+        junit_tmp_dir: str | None = None
+        junit_tmp_file: Path | None = None
+        run_cmd = list(cmd)
+        if sp["tool"] == "pytest" and junit_out is not None and not any(str(a).startswith("--junitxml") for a in run_cmd):
+            junit_tmp_dir = tempfile.mkdtemp(prefix="athena_junit_")
+            junit_tmp_file = Path(junit_tmp_dir) / "junit.xml"
+            run_cmd.insert(3, f"--junitxml={junit_tmp_file}")
+        try:
+            res = _exec_check_cmd(
+                sp["tool"],
+                run_cmd,
+                repo_root,
+                timeout_sec=int(sp.get("timeout_sec") or timeout_sec),
+                extra_env=sp.get("extra_env"),
+            )
+            if junit_tmp_file is not None and junit_out is not None:
+                parsed = parse_junit_xml_outcomes(junit_tmp_file)
+                junit_out["test_ids"] = sorted(set(junit_out.get("test_ids", ())) | set(parsed["test_ids"]))
+                junit_out["passed"] = sorted(set(junit_out.get("passed", ())) | set(parsed["passed"]))
+                junit_out["skipped"] = sorted(set(junit_out.get("skipped", ())) | set(parsed["skipped"]))
+                junit_out["failed"] = sorted(set(junit_out.get("failed", ())) | set(parsed["failed"]))
+                junit_out["errors"] = sorted(set(junit_out.get("errors", ())) | set(parsed["errors"]))
+                junit_out["skipped_count"] = len(junit_out["skipped"])
+        finally:
+            if junit_tmp_dir is not None:
+                shutil.rmtree(junit_tmp_dir, ignore_errors=True)
         results.append(res)
         if sgrp and res.status != "passed":
             stopped_groups.add(sgrp)
@@ -1133,6 +1272,7 @@ def _run_affected_tests(
     candidate_files: list[str],
     *,
     timeout_sec: int,
+    junit_out: dict[str, Any] | None = None,
 ) -> list[CommandCheckResult]:
     specs = _build_verification_specs(
         repo_root,
@@ -1142,7 +1282,7 @@ def _run_affected_tests(
         run_typecheck=False,
         run_tests=True,
     )
-    return _run_specs(repo_root, specs, timeout_sec=timeout_sec)
+    return _run_specs(repo_root, specs, timeout_sec=timeout_sec, junit_out=junit_out)
 
 
 def verify_fix_state(
@@ -1157,6 +1297,9 @@ def verify_fix_state(
     _extraction: RawRangeExtraction | None = None,
     _structural: Any | None = None,
     _selected_tests: list[str] | None = None,
+    baseline_test_config_hashes: dict[str, str] | None = None,
+    baseline_junit_outcomes: dict[str, Any] | None = None,
+    _junit_out: dict[str, Any] | None = None,
 ) -> VerifyFixReport:
     """Verify repairs via Athena AST re-audit, compiler/typecheck gates, and affected tests."""
     if isinstance(max_test_files, bool) or not isinstance(max_test_files, int) or max_test_files < 1 or max_test_files > 100:
@@ -1232,14 +1375,32 @@ def verify_fix_state(
         typecheck_results = _run_typechecks(repo_root, candidate_files, timeout_sec=timeout_sec)
 
     test_results: list[CommandCheckResult] = []
+    junit_captured: dict[str, Any] = _junit_out if _junit_out is not None else {}
     if run_tests:
-        test_results = _run_affected_tests(repo_root, selected_tests, candidate_files, timeout_sec=timeout_sec)
+        test_results = _run_affected_tests(
+            repo_root,
+            selected_tests,
+            candidate_files,
+            timeout_sec=timeout_sec,
+            junit_out=junit_captured if (baseline_junit_outcomes is not None or _junit_out is not None) else None,
+        )
+
+    integrity_violations: list[str] = []
+    if baseline_test_config_hashes is not None:
+        drifted_cfg = detect_test_config_drift(baseline_test_config_hashes, fingerprint_test_config_files(repo_root))
+        if drifted_cfg:
+            integrity_violations.append(
+                "Test-config file(s) modified during repair/verification (indirect test-cheating blocked): "
+                + ", ".join(drifted_cfg[:8])
+            )
+    if baseline_junit_outcomes is not None and junit_captured:
+        integrity_violations.extend(diff_junit_outcomes(baseline_junit_outcomes, junit_captured))
 
     tc_failed = any(r.status in ("failed", "timed_out") for r in typecheck_results)
     tests_failed = any(r.status in ("failed", "timed_out") for r in test_results)
-    unverified_reasons: list[str] = []
+    unverified_reasons: list[str] = list(integrity_violations)
 
-    if broken_callers_total > 0 or tc_failed or tests_failed:
+    if broken_callers_total > 0 or tc_failed or tests_failed or integrity_violations:
         verified_ok = False
         v_status: Literal[
             "verified_pass",
@@ -1249,7 +1410,9 @@ def verify_fix_state(
             "unverified_checks_disabled",
             "error",
         ] = "verified_fail"
-        v_confidence: Literal["high", "medium", "low", "none"] = "high" if (tc_failed or tests_failed) else "medium"
+        v_confidence: Literal["high", "medium", "low", "none"] = (
+            "high" if (tc_failed or tests_failed or integrity_violations) else "medium"
+        )
     elif not run_typecheck and not run_tests:
         unverified_reasons.append("All verification checks were explicitly disabled (--no-typecheck and --no-tests).")
         verified_ok = False
@@ -1616,6 +1779,8 @@ def run_closed_loop_repair(
                 )
 
         # Closed-loop AI repair iterations
+        baseline_cfg_hashes = fingerprint_test_config_files(repo_root)
+        baseline_junit: dict[str, Any] = {}
         feedback = fallback_feedback
         if apply and (run_typecheck or run_tests) and not feedback:
             pre_verify = verify_fix_state(
@@ -1626,6 +1791,7 @@ def run_closed_loop_repair(
                 run_tests=run_tests,
                 max_test_files=max_test_files,
                 timeout_sec=timeout_sec,
+                _junit_out=baseline_junit,
                 **(
                     {
                         "_extraction": initial_extraction,
@@ -1757,6 +1923,8 @@ def run_closed_loop_repair(
                 run_tests=run_tests,
                 max_test_files=max_test_files,
                 timeout_sec=timeout_sec,
+                baseline_test_config_hashes=baseline_cfg_hashes,
+                baseline_junit_outcomes=baseline_junit if baseline_junit.get("test_ids") else None,
             )
             iterations.append(
                 RepairIterationRecord(

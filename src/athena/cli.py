@@ -248,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     p_brk.add_argument("--base", default="AUTO", help="Base revision (tag, branch, SHA, or AUTO)")
     p_brk.add_argument("--target", default="HEAD", help="Target revision (HEAD, tag, branch, or WORKING_TREE)")
     p_brk.add_argument("--include-low-confidence", action="store_true", help="Include low-confidence findings")
+    p_brk.add_argument("--hard-only", action="store_true", help="Show only hard call-site breaks (hide behavioral/decorator advisories)")
     p_brk.add_argument("--detail", choices=["complete", "summary"], default="complete", help="Response detail level (summary retains ev_<sha256> on disk for athena view)")
     p_brk.add_argument("--llm", action="store_true", help="Enable optional local Ollama LLM enhancement")
     p_brk.add_argument("--no-llm", action="store_true", help="Force deterministic AST/diff mode (default)")
@@ -318,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--base", default="AUTO", help="Base revision (tag, branch, SHA, or AUTO)")
     p_rep.add_argument("--target", default="HEAD", help="Target revision (HEAD, tag, branch, or WORKING_TREE)")
     p_rep.add_argument("--include-low-confidence", action="store_true", help="Include low-confidence findings")
+    p_rep.add_argument("--hard-only", action="store_true", help="Include only hard call-site breaks (hide advisories)")
     p_rep.add_argument("--output", default=None, help="Relative file path inside the repository to write (default: stdout)")
     p_rep.add_argument("--overwrite", action="store_true", help="Allow overwriting an existing output file")
 
@@ -506,6 +508,13 @@ def main(argv: list[str] | None = None) -> int:
             ollama_model=args.model,
             detail=args.detail,
         )
+        if getattr(args, "hard_only", False) and res.get("status") == "ok":
+            filtered = [
+                f for f in (res.get("potential_breaking_changes") or [])
+                if f.get("break_category", "hard_call_break") == "hard_call_break"
+            ]
+            res["potential_breaking_changes"] = filtered
+            res["total_potential_breaking_changes"] = len(filtered)
         if args.format == "sarif" and res.get("status") == "ok":
             print(json.dumps(breaking_report_to_sarif(res), indent=2))
         else:
@@ -606,6 +615,13 @@ def main(argv: list[str] | None = None) -> int:
             include_low_confidence=args.include_low_confidence,
             use_llm=False,
         )
+        if getattr(args, "hard_only", False) and res.get("status") == "ok":
+            filtered = [
+                f for f in (res.get("potential_breaking_changes") or [])
+                if f.get("break_category", "hard_call_break") == "hard_call_break"
+            ]
+            res["potential_breaking_changes"] = filtered
+            res["total_potential_breaking_changes"] = len(filtered)
         html_text = render_html_report(res)
         if args.output:
             try:

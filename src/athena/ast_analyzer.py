@@ -3811,6 +3811,21 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
                 affected_symbol=sc.symbol_name,
                 file_path=sc.file_path,
                 change_kind=sc.change_kind,
+                break_category=(
+                    "advisory"
+                    if sc.change_kind in (
+                        "exception_raised_added",
+                        "decorator_changed",
+                        "declared_in_commit",
+                        "behavioral_change",
+                        "docstring_changed",
+                        "deprecation_added",
+                        "default_changed",
+                        "return_type_changed",
+                        "http_route_changed",
+                    )
+                    else "hard_call_break"
+                ),
                 old_signature=sc.old_signature,
                 new_signature=sc.new_signature,
                 is_public_api_export=sc.is_public_api_export,
@@ -3867,6 +3882,7 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
                         affected_symbol=None,
                         file_path=target_file,
                         change_kind="declared_in_commit",
+                        break_category="advisory",
                         observed_facts=[
                             f"Commit `{c.commit_hash[:12]}` ('{c.subject}') includes an explicit breaking-change indicator.",
                             f"Modified files in commit: {', '.join(c.changed_files[:5]) or 'none'}.",

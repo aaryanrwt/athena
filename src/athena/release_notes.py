@@ -182,6 +182,9 @@ def run_breaking_change_detection(
             + ". Re-run to refresh caller spans."
         )
 
+    hard_breaks = sum(1 for f in breaking_findings if f.break_category == "hard_call_break")
+    advisories = sum(1 for f in breaking_findings if f.break_category == "advisory")
+
     return redact_model(BreakingChangeReport(
         status="ok",
         repo_path=str(extraction.repo_path),
@@ -191,6 +194,8 @@ def run_breaking_change_detection(
         resolved_target_sha=extraction.resolved_target_sha,
         llm_backend_status=llm_status,
         total_potential_breaking_changes=len(breaking_findings),
+        hard_call_breaks_count=hard_breaks,
+        advisories_count=advisories,
         potential_breaking_changes=breaking_findings,
         untested_modified_symbols=structural.untested_modified_symbols,
         doc_drift=structural.doc_drift_items,
