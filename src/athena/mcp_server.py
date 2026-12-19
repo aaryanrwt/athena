@@ -951,9 +951,12 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "tier": "hot",
         "summary": "AST signature diffing & caller blast radius.",
         "description": (
-            "Detect potential breaking changes requiring human review between base_ref and target_ref. "
-            "Uses deterministic AST signature diffing (removed symbols, incompatible parameter changes, return types, "
-            "decorators, raised exceptions, base classes, recursive function bugs), downstream caller blast radius, doc drift, and optional LLM review notes."
+            "Detect potential breaking changes requiring human review between base_ref (tag, branch, SHA, or 'AUTO') "
+            "and target_ref ('HEAD', branch, tag, or 'WORKING_TREE'). Runs read-only deterministic AST signature diffing "
+            "across 14 languages (removed symbols, parameter/default/type/decorator/exception changes, base classes, recursion bugs), "
+            "traces affected downstream callers (flagging **kwargs wrappers and dynamic calls), and classifies each finding with "
+            "`break_category` (`hard_call_break` vs `advisory`) plus `hard_call_breaks_count` and `advisories_count`. "
+            "Set `detail='summary'` to retain full evidence on disk as `ev_<sha256>`. Optional local LLM notes only when `use_llm=True`."
         ),
         "annotations": _READ_ONLY_LLM,
         "fn": detect_potential_breaking_changes,
@@ -992,8 +995,8 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "summary": "Group commits/diffs into evidence-backed stories.",
         "description": (
             "Analyze Git commit history and code diffs between base_ref (e.g., tag, branch, SHA, or 'AUTO') "
-            "and target_ref (e.g., 'HEAD', branch, tag, or 'WORKING_TREE'). Deterministically groups changes into "
-            "logical stories with verified evidence records, with optional qwen2.5-coder:7b or gemma:latest semantic synthesis when use_llm=True."
+            "and target_ref (e.g., 'HEAD', branch, tag, or 'WORKING_TREE'). Read-only: deterministically groups changes into "
+            "logical stories with verified evidence records, with optional semantic synthesis via any installed local Ollama model when `use_llm=True`."
         ),
         "annotations": _READ_ONLY_LLM,
         "fn": analyze_git_history,
@@ -1007,7 +1010,7 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "description": (
             "Generate structured, evidence-backed release notes for a revision range tailored to an audience "
             "('end_users', 'developers', 'maintainers', 'clients'). Operates deterministically without an LLM, "
-            "with optional qwen2.5-coder:7b or gemma:latest enhancement when use_llm=True. Never overwrites files without overwrite=True."
+            "with optional enhancement via any installed local Ollama model when `use_llm=True`. Never overwrites files without `overwrite=True`."
         ),
         "annotations": _WRITE_CAPABLE_LLM,
         "fn": generate_release_notes,
@@ -1032,8 +1035,10 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "tier": "cold",
         "summary": "Alias for analyze_git_history.",
         "description": (
-            "Analyze Git commit history, multi-language AST symbol deltas, "
-            "and caller blast radius across revisions base_ref..head_ref."
+            "Read-only alias for `analyze_git_history`: inspect Git commit history, multi-language AST symbol deltas, "
+            "and caller blast radius between `base_ref` (tag, branch, SHA, or 'AUTO') and `head_ref` ('HEAD', branch, tag, or 'WORKING_TREE'), "
+            "bounded by `max_commits` (1–500). Returns structured story groups, changed symbols, and evidence records. "
+            "Set `detail='summary'` for compact output retained as `ev_<sha256>`. Use `detect_potential_breaking_changes` when you only need breaking-API findings."
         ),
         "annotations": _READ_ONLY_LLM,
         "fn": analyze_change_graph,
@@ -1058,8 +1063,10 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "tier": "cold",
         "summary": "Alias for generate_release_notes.",
         "description": (
-            "Render an evidence-anchored release and verification brief "
-            "where every finding cites [ev_XXX: file:Lstart-Lend @ sha]."
+            "Generate a structured Markdown and JSON release brief between `base_ref` and `head_ref` where every finding cites "
+            "`[ev_XXX: file:Lstart-Lend @ sha]`. Supports `audience` ('maintainer_review', 'public_release_notes', 'developers', 'maintainers', "
+            "'end_users', 'clients') and optional `output_file` write (never overwrites unless `overwrite=True`). "
+            "Runs deterministically with `use_llm=False` by default. Alias for `generate_release_notes`."
         ),
         "annotations": _WRITE_CAPABLE_LLM,
         "fn": generate_verified_release_brief,
@@ -1071,8 +1078,10 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "tier": "hot",
         "summary": "Deterministic dry-run diffs & multi-language codemods.",
         "description": (
-            "Generate deterministic remediation patches (`safe` vs `review_required`) with unified diffs for multi-line Python "
-            "and multi-language callers, forwarding compat shims, recursion bugs, unguarded None defaults, and docstrings."
+            "Generate deterministic remediation patches (`safe` vs `review_required`) with unified diffs between `base_ref` and `target_ref` "
+            "for multi-line Python and multi-language callers, forwarding compat shims, recursion bugs, unguarded None defaults, and docstrings. "
+            "Defaults to read-only dry-run (`apply=False`); never modifies files unless explicitly enabled. "
+            "Returns `patches`, `safe_patches_count`, and conflict checks. Pair with `verify_fix` after applying changes."
         ),
         "annotations": _WRITE_CAPABLE_LOCAL,
         "fn": generate_fix_plan_tool,
@@ -1135,7 +1144,11 @@ _TOOL_REGISTRY: tuple[dict[str, Any], ...] = (
         "category": "meta",
         "tier": "hot",
         "summary": "Search Athena's hot/cold MCP tool catalog.",
-        "description": "Search Athena's MCP tool catalog by keyword, category, or toolset tier.",
+        "description": (
+            "Read-only search over Athena's 18-tool MCP catalog by optional `query` keyword (e.g., 'breaking', 'tests', 'graph', 'repair'), "
+            "`category` ('repo', 'graph', 'analysis', 'testing', 'evidence', 'release', 'debt', 'meta'), or `tier` ('hot' or 'cold'). "
+            "Returns matching tool names, titles, summaries, categories, and tiers so clients can discover cold-tier tools without loading full schemas upfront."
+        ),
         "annotations": _READ_ONLY_LOCAL,
         "fn": discover_tools_tool,
     },
