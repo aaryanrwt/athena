@@ -237,6 +237,14 @@ def render_html_report(report: dict[str, Any]) -> str:
     if blast_svg:
         out.append(blast_svg)
 
+    snap_files = report.get("snapshot_files_changed") or []
+    if snap_files:
+        out.append(
+            f'<div class="card sev-medium"><h2>Snapshot / Golden Files Changed ({len(snap_files)}, review_required)</h2>'
+            '<p class="meta">Expected test outputs changed. Not blocked automatically because legitimate updates exist; verify each diff was intentional.</p>'
+            f"{_list(snap_files[:30])}</div>"
+        )
+
     out.append('<div class="filter-bar">')
     out.append('<input type="radio" name="flt" id="flt-all" checked>')
     out.append('<input type="radio" name="flt" id="flt-hard">')

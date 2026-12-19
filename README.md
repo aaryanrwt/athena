@@ -261,7 +261,7 @@ GitHub Actions (live on [GitHub Marketplace](https://github.com/marketplace/acti
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.3
+- uses: aaryanrwt/athena@v1.4.4
 ```
 
 Docker, pre-commit hooks, optional Rust acceleration, and provider configuration are covered in [docs/integrations.md](docs/integrations.md).

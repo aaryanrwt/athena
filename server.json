@@ -7,12 +7,12 @@
     "url": "https://github.com/aaryanrwt/athena",
     "source": "github"
   },
-  "version": "1.4.3",
+  "version": "1.4.4",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "athena-mcp",
-      "version": "1.4.3",
+      "version": "1.4.4",
       "transport": {
         "type": "stdio"
       }

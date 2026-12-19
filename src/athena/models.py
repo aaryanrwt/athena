@@ -307,6 +307,7 @@ class GitHistoryAnalysisReport(BaseModel):
     unresolved_dynamic_calls: list[UnresolvedDynamicCallItem] = Field(default_factory=list)
     analysis_coverage: AnalysisCoverageReport = Field(default_factory=AnalysisCoverageReport)
     doc_drift: list[DocDriftItem] = Field(default_factory=list)
+    snapshot_files_changed: list[str] = Field(default_factory=list)
     evidence_registry: dict[str, EvidenceRecord] = Field(default_factory=dict)
     stripped_ungrounded_claims_count: int = 0
     warnings: list[str] = Field(default_factory=list)
@@ -336,6 +337,7 @@ class BreakingChangeReport(BaseModel):
     unresolved_dynamic_calls: list[UnresolvedDynamicCallItem] = Field(default_factory=list)
     analysis_coverage: AnalysisCoverageReport = Field(default_factory=AnalysisCoverageReport)
     doc_drift: list[DocDriftItem] = Field(default_factory=list)
+    snapshot_files_changed: list[str] = Field(default_factory=list)
     evidence_registry: dict[str, EvidenceRecord] = Field(default_factory=dict)
     stripped_ungrounded_claims_count: int = 0
     warnings: list[str] = Field(default_factory=list)

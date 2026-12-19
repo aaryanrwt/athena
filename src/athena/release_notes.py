@@ -182,8 +182,13 @@ def run_breaking_change_detection(
             + ". Re-run to refresh caller spans."
         )
 
+    from athena.ai_providers import is_snapshot_or_golden_path
+
     hard_breaks = sum(1 for f in breaking_findings if f.break_category == "hard_call_break")
     advisories = sum(1 for f in breaking_findings if f.break_category == "advisory")
+    changed_snapshots = sorted(
+        {cf.file_path for cf in extraction.changed_files if is_snapshot_or_golden_path(cf.file_path)}
+    )
 
     return redact_model(BreakingChangeReport(
         status="ok",
@@ -199,6 +204,7 @@ def run_breaking_change_detection(
         potential_breaking_changes=breaking_findings,
         untested_modified_symbols=structural.untested_modified_symbols,
         doc_drift=structural.doc_drift_items,
+        snapshot_files_changed=changed_snapshots,
         unresolved_dynamic_calls=structural.unresolved_dynamic_calls,
         analysis_coverage=structural.analysis_coverage,
         evidence_registry=extraction.evidence_registry,

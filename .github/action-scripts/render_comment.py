@@ -158,6 +158,18 @@ def render(report: dict) -> str:
             lines.append(f"- `{_esc(t)}`")
         lines += ["</details>", ""]
 
+    snap_files = report.get("snapshot_files_changed") or []
+    if snap_files:
+        lines += [
+            f"### Snapshot / Golden Files Changed (`review_required` — {len(snap_files)})",
+            "",
+            "Expected test outputs changed. Not blocked automatically, because legitimate updates exist; confirm each diff was intentional:",
+            "",
+        ]
+        for sf in snap_files[:20]:
+            lines.append(f"- `{_esc(sf)}`")
+        lines.append("")
+
     if cov:
         lines += [
             "<details><summary>Analysis coverage</summary>",

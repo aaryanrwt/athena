@@ -2,6 +2,17 @@
 
 All notable changes to Athena are recorded here. The project follows semantic versioning.
 
+## 1.4.4
+
+### Added (Snapshot & Golden-File Guard)
+
+- **Snapshot & Golden-File Fingerprinting (`src/athena/ai_providers.py`, `src/athena/verify_fix.py`)**:
+  - Added `is_snapshot_or_golden_path()` matching `__snapshots__/`, `snapshots/`, `golden/`, `.snap`, `.snap.new`, `.golden`, `.amber`, `.approved.txt`, `.approved.json` and `.approved.md`.
+  - Blocks auto-promoting snapshot/golden files into `allowed_files` during autonomous repair.
+  - Added `fingerprint_snapshot_files()` and `detect_snapshot_drift()` wired into `verify_fix_state()` and `run_closed_loop_repair()` so unallowlisted snapshot mutations during autonomous repair fail closed (`verified_fail`).
+- **PR & HTML `review_required` Callout (`src/athena/models.py`, `src/athena/release_notes.py`, `src/athena/html_report.py`, `.github/action-scripts/render_comment.py`)**:
+  - Added additive `snapshot_files_changed` field to `BreakingChangeReport` and surfaced changed snapshot/golden files as a dedicated `review_required` callout in both GitHub PR comments and the dark-mode HTML blast-radius report (without falsely blocking legitimate updates).
+
 ## 1.4.3
 
 ### Added & Fixed (Community Guardrails & Shareable Visual Reporting)

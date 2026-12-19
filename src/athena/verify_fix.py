@@ -34,6 +34,7 @@ from athena.ai_providers import (
     build_ai_repair_tasks,
     extract_error_file_locations,
     invoke_ai_provider_for_task,
+    is_snapshot_or_golden_path,
     resolve_ai_provider,
     verify_context_slices_fresh,
 )
@@ -1108,6 +1109,30 @@ def detect_test_config_drift(baseline: dict[str, str], current: dict[str, str]) 
     return drifted
 
 
+def fingerprint_snapshot_files(repo_root: Path) -> dict[str, str]:
+    """Return ``{rel_posix_path: sha256_hex}`` for test snapshot and golden-output files."""
+    hashes: dict[str, str] = {}
+    if not repo_root.is_dir():
+        return hashes
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = [d for d in dirnames if d not in _IGNORED_CONFIG_DIRS]
+        for fname in filenames:
+            full = Path(dirpath) / fname
+            try:
+                rel = full.relative_to(repo_root).as_posix()
+                if not is_snapshot_or_golden_path(rel):
+                    continue
+                hashes[rel] = hashlib.sha256(full.read_bytes()).hexdigest()
+            except OSError:
+                continue
+    return dict(sorted(hashes.items()))
+
+
+def detect_snapshot_drift(baseline: dict[str, str], current: dict[str, str]) -> list[str]:
+    """Return list of snapshot/golden files modified, added or deleted since ``baseline``."""
+    return detect_test_config_drift(baseline, current)
+
+
 def parse_junit_xml_outcomes(xml_path: Path) -> dict[str, Any]:
     """Parse pytest JUnit XML into collected test IDs and outcome sets."""
     test_ids: list[str] = []
@@ -1298,6 +1323,7 @@ def verify_fix_state(
     _structural: Any | None = None,
     _selected_tests: list[str] | None = None,
     baseline_test_config_hashes: dict[str, str] | None = None,
+    baseline_snapshot_hashes: dict[str, str] | None = None,
     baseline_junit_outcomes: dict[str, Any] | None = None,
     _junit_out: dict[str, Any] | None = None,
 ) -> VerifyFixReport:
@@ -1392,6 +1418,13 @@ def verify_fix_state(
             integrity_violations.append(
                 "Test-config file(s) modified during repair/verification (indirect test-cheating blocked): "
                 + ", ".join(drifted_cfg[:8])
+            )
+    if baseline_snapshot_hashes is not None:
+        drifted_snap = detect_snapshot_drift(baseline_snapshot_hashes, fingerprint_snapshot_files(repo_root))
+        if drifted_snap:
+            integrity_violations.append(
+                "Snapshot/golden file(s) modified during autonomous repair (review_required): "
+                + ", ".join(drifted_snap[:8])
             )
     if baseline_junit_outcomes is not None and junit_captured:
         integrity_violations.extend(diff_junit_outcomes(baseline_junit_outcomes, junit_captured))
@@ -1780,6 +1813,7 @@ def run_closed_loop_repair(
 
         # Closed-loop AI repair iterations
         baseline_cfg_hashes = fingerprint_test_config_files(repo_root)
+        baseline_snap_hashes = fingerprint_snapshot_files(repo_root)
         baseline_junit: dict[str, Any] = {}
         feedback = fallback_feedback
         if apply and (run_typecheck or run_tests) and not feedback:
@@ -1924,6 +1958,7 @@ def run_closed_loop_repair(
                 max_test_files=max_test_files,
                 timeout_sec=timeout_sec,
                 baseline_test_config_hashes=baseline_cfg_hashes,
+                baseline_snapshot_hashes=baseline_snap_hashes,
                 baseline_junit_outcomes=baseline_junit if baseline_junit.get("test_ids") else None,
             )
             iterations.append(

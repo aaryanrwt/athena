@@ -425,6 +425,31 @@ TEST_CONFIG_FILENAMES: frozenset[str] = frozenset(
 )
 
 
+_SNAPSHOT_DIR_MARKERS: frozenset[str] = frozenset({"__snapshots__", "snapshots", "golden"})
+_SNAPSHOT_SUFFIXES: tuple[str, ...] = (
+    ".snap",
+    ".snap.new",
+    ".golden",
+    ".amber",
+    ".approved.txt",
+    ".approved.json",
+    ".approved.md",
+)
+
+
+def is_snapshot_or_golden_path(rel_path: str) -> bool:
+    """Return True if ``rel_path`` is a test snapshot or golden-output file."""
+    norm = rel_path.replace("\\", "/").lower()
+    parts = [p for p in norm.split("/") if p]
+    if not parts:
+        return False
+    name = parts[-1]
+    if name.endswith(_SNAPSHOT_SUFFIXES):
+        return True
+    dir_parts = parts[:-1]
+    return any(d in _SNAPSHOT_DIR_MARKERS for d in dir_parts)
+
+
 def is_test_config_path(rel_path: str) -> bool:
     """Return True if ``rel_path`` is a test-affecting config file that must never be auto-edited."""
     return Path(rel_path.replace("\\", "/")).name.lower() in TEST_CONFIG_FILENAMES
@@ -805,7 +830,7 @@ def augment_repair_tasks_with_error_slices(
             )
 
         if rel_file not in target_task.allowed_files:
-            if is_test_config_path(rel_file):
+            if is_test_config_path(rel_file) or is_snapshot_or_golden_path(rel_file):
                 continue
             try:
                 validate_safe_output_path(repo_root, rel_file, overwrite=True)
