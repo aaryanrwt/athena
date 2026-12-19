@@ -203,6 +203,21 @@ athena affected-tests . --base main --target HEAD
 athena verify-fix . --base main --target WORKING_TREE
 ```
 
+## Visual Blast-Radius Report (HTML)
+
+Generate a single-file, dark-mode report with zero JavaScript and zero external CDNs:
+
+```bash
+athena report . --html --base main --target HEAD --output blast-radius.html
+# Optional: hide behavioral/decorator advisories and show only hard call-site breaks
+athena report . --html --base main --target HEAD --hard-only --output hard-breaks.html
+```
+
+What it shows:
+- **5-card KPI strip:** Hard Call Breaks, Advisories, Affected Callers, Impacted Files, and Parse Coverage.
+- **Inline SVG Blast-Radius Map:** Changed symbols mapped to every impacted caller file, with hover tooltips (`file:line` and call counts).
+- **CSS-only filter tabs:** Switch between `All`, `Hard Call Breaks`, and `Advisories` offline in any browser under a strict `default-src 'none'; style-src 'unsafe-inline'` CSP.
+
 ## How It Works
 
 ```mermaid
