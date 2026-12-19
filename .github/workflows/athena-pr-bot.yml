@@ -1,7 +1,7 @@
 name: Athena PR Gate & Merge Bot
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
   issue_comment:
     types: [created]
@@ -12,7 +12,7 @@ permissions:
 jobs:
   pr-readiness-check:
     name: Check linked issue and merge conflicts
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -75,6 +75,12 @@ jobs:
                 ? `Maintainer (@${owner}): once CI is green and you have reviewed that this PR solves the linked issue, comment \`/merge\` to squash-merge and credit @${pr.user.login}.`
                 : `Please resolve the items above before requesting merge.`,
             ].join("\n");
+
+            await core.summary.addRaw(commentBody).write();
+
+            // Fork PRs receive a read-only GITHUB_TOKEN on pull_request events.
+            // The job summary reports readiness without attempting a write.
+            if (pr.head.repo?.full_name !== `${owner}/${repo}`) return;
 
             const comments = await github.rest.issues.listComments({
               owner,

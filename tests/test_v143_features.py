@@ -252,3 +252,35 @@ def test_verify_fix_state_fails_closed_on_conftest_mutation_and_junit_drop(tmp_p
     assert bad_skip.verification_status == "verified_fail"
     assert "Skipped/xfailed" in bad_skip.feedback_for_ai
 
+
+def test_split_commit_assertion_ledger_catches_multi_commit_weakening(tmp_path: Path) -> None:
+    from athena.assertion_ledger import verify_against_assertion_ledger, write_assertion_ledger
+
+    (tmp_path / "tests").mkdir()
+    tfile = tmp_path / "tests" / "test_math.py"
+    tfile.write_text(
+        "def compute():\n    return 42\n\n"
+        "def test_answer():\n    val = compute()\n    assert val == 42\n",
+        encoding="utf-8",
+    )
+    ledger = write_assertion_ledger(tmp_path)
+    ok = verify_against_assertion_ledger(tmp_path, ledger)
+    assert ok["ok"] is True
+    assert ok["violations_count"] == 0
+
+    # Commit 1: silently downgrade equality comparison to truthy check
+    tfile.write_text(
+        "def compute():\n    return 42\n\n"
+        "def test_answer():\n    val = compute()\n    assert val\n",
+        encoding="utf-8",
+    )
+    # Commit 2: unrelated helper rename (single-diff check on commit 2 looks clean)
+    tfile.write_text(
+        "def compute_value():\n    return 42\n\n"
+        "def test_answer():\n    val = compute_value()\n    assert val\n",
+        encoding="utf-8",
+    )
+    res = verify_against_assertion_ledger(tmp_path, ledger)
+    assert res["ok"] is False
+    assert any("comparisons dropped from 1 to 0" in v["reason"] for v in res["violations"])
+

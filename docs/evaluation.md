@@ -42,6 +42,20 @@ Executed across `120` consecutive first-parent commits on `pallets/click` (`338.
 | **Total Findings (`hard_call_break` / `advisory`)** | `118` (`77` hard call breaks / `41` advisories — **`34.75%`** noise cleanly separated) |
 | **Top-20 Impacted-Test Recall (`src+test` co-change)** | **`4 / 6` (`66.67%`)** across `5` source+test commits |
 
+### 3. Multi-Seed Verification & Wilson CI Eval (`v1.4.3`, `moonshotai/kimi-k3.1-pro`)
+
+Ran `3` distinct breaking-change tasks × `2` seeds (`6` total runs) against `moonshotai/kimi-k3.1-pro` via NVIDIA NIM, reporting per-case seed stability separately from task-level 95% Wilson CI:
+
+| Task | Seed Stability | Status | Bit-Exact Rollback | Test-Config Integrity |
+| :--- | :---: | :--- | :---: | :---: |
+| **`rename_kwarg`** | `2/2` | `verified_pass` (solved deterministically in `3.5s–4.5s`, `0` AI calls) | n/a (passed) | `2/2` intact |
+| **`kwonly_discount`** (default `= 0`) | `0/2` | `unverified_no_checks` (fail-closed, `0` false edits) | `2/2` exact | `2/2` intact |
+| **`swap_args_rename`** | `0/2` | `verified_fail` (NIM `ReadTimeout` at `120s`) | `2/2` exact | `2/2` intact |
+
+* **Task-level majority pass:** `1/3` (**95% Wilson CI: `[6.1%, 79.2%]`**).
+* **Rollback & config guard:** **`4/4` (`100%`)** bit-exact on failed runs; **`6/6` (`100%`)** test-config files unchanged.
+* **Non-Python live repair note:** Only `node`/`npm`/`npx` were installed on the test host (`go`, `cargo` and `tsc` absent), so live Go/Rust/TS compiler repair evals remain open on Issue `#26`.
+
 ---
 
 ## v1.4.2 `NVIDIA/SkillEvaluator` 160-Commit Audit & Iterative AI Auto-Repair Verification
