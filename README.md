@@ -29,6 +29,7 @@
 
 <p align="center">
   <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://pepy.tech/projects/athena-mcp"><img alt="PyPI Downloads" src="https://static.pepy.tech/personalized-badge/athena-mcp?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" /></a>
   <a href="https://github.com/marketplace/actions/athena-breaking-change-audit"><img alt="GitHub Marketplace" src="https://img.shields.io/badge/marketplace-athena--action-111827?style=flat-square&logo=githubactions&logoColor=white" /></a>
   <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
   <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
