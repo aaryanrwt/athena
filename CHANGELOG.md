@@ -2,6 +2,24 @@
 
 All notable changes to Athena are recorded here. The project follows semantic versioning.
 
+## 1.4.3
+
+### Added & Fixed (Community Guardrails & Shareable Visual Reporting)
+
+- **SHA-256 Test-Config Fingerprinting (`#21`, `src/athena/verify_fix.py`, `src/athena/ai_providers.py`)**:
+  - Added `fingerprint_test_config_files()` and `detect_test_config_drift()` covering `conftest.py`, `pyproject.toml`, `pytest.ini`, `setup.cfg` and `tox.ini`, plus `is_test_config_path()` blocking auto-promotion into `allowed_files`. Any drift during repair/verification fails closed (`verified_fail`).
+- **JUnit XML Outcome Diffing (`#22`, `src/athena/verify_fix.py`)**:
+  - Added `parse_junit_xml_outcomes()` and `diff_junit_outcomes()` with temp `--junitxml` cleanup outside the target repo. Fails closed if any baseline test ID disappears, stops passing or becomes skipped/xfailed.
+- **Hard-Break vs. Advisory Noise Separation (`#24`, `src/athena/models.py`, `src/athena/ast_analyzer.py`, `src/athena/release_notes.py`, `src/athena/cli.py`)**:
+  - Added additive `break_category: Literal["hard_call_break", "advisory"]` plus `hard_call_breaks_count` / `advisories_count` and `--hard-only` on `athena breaking-changes` and `athena report`.
+- **Dark-Mode Zero-JS HTML Blast-Radius Report & Mermaid PR Comment (`src/athena/html_report.py`, `.github/action-scripts/render_comment.py`)**:
+  - Upgraded `athena report --html` with a 5-card KPI strip, CSS-only filter tabs (`All` / `Hard Call Breaks` / `Advisories`), hover-highlighted inline SVG blast-radius map with escaped tooltips and strict zero-script CSP (`default-src 'none'; style-src 'unsafe-inline'`).
+  - Upgraded GitHub Action sticky PR comment to render a native Mermaid `flowchart LR` blast-radius diagram, hard-break vs. advisory counts and collapsed advisory/impacted-test tables.
+- **Also included from merged community PRs**:
+  - SHA-256 context-slice freshness invariant (`#36`), Claude Code `PreToolUse` hook + `--with-hook` (`#34`) and Zed MCP preset (`#32`).
+- **Real Repository Audit (`docs/evaluation.md`)**:
+  - Audited `60` consecutive first-parent commits on `PrefectHQ/fastmcp` (`1,205` commits cloned, `2,711` files): `0` crashes, `100.0%` avg AST parse coverage, `12` breaking commits / `487` findings (`485` `hard_call_break`, `2` `advisory`), up to `237` callers traced in one commit.
+
 ## 1.4.2
 
 ### Added & Fixed (Closed-Loop AI Repair & Community Guardrails)
