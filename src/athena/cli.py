@@ -57,6 +57,10 @@ def _print_error(code: str, message: str, *, exit_code: int = 2) -> int:
     return exit_code
 
 
+def _hard_breaks(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [f for f in findings if f.get("break_category", "hard_call_break") == "hard_call_break"]
+
+
 def _markdown_code_cell(value: str) -> str:
     """Keep repository names and paths literal in a single GitHub Markdown cell."""
     text = " ".join(value.splitlines()).replace("|", r"\|")
@@ -306,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     p_chk = sub.add_parser("check", help="Deterministic breaking-change gate for pre-commit")
     p_chk.add_argument("repo_path", nargs="?", default=".", help="Path to local Git repository (default: .)")
     p_chk.add_argument("--staged", action="store_true", help="Analyze staged (index) changes against HEAD")
+    p_chk.add_argument("--hard-only", action="store_true", help="Report and gate only hard call-site breaks")
     p_chk.add_argument(
         "--allow-breaking",
         action="store_true",
@@ -509,10 +514,7 @@ def main(argv: list[str] | None = None) -> int:
             detail=args.detail,
         )
         if getattr(args, "hard_only", False) and res.get("status") == "ok":
-            filtered = [
-                f for f in (res.get("potential_breaking_changes") or [])
-                if f.get("break_category", "hard_call_break") == "hard_call_break"
-            ]
+            filtered = _hard_breaks(res.get("potential_breaking_changes") or [])
             res["potential_breaking_changes"] = filtered
             res["total_potential_breaking_changes"] = len(filtered)
         if args.format == "sarif" and res.get("status") == "ok":
@@ -596,10 +598,16 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
             return 2
         findings = res.get("potential_breaking_changes") or []
+        hard = _hard_breaks(findings)
+        if args.hard_only:
+            findings = hard
         for f in findings:
             print(f"athena: potential breaking change [{f.get('severity')}] {f.get('file_path')}: {f.get('title')}")
         if findings:
-            print(f"athena: {len(findings)} potential breaking change(s) in staged changes; review before committing.")
+            print(
+                f"athena: {len(findings)} potential breaking change(s) in staged changes "
+                f"({len(hard)} hard, {len(findings) - len(hard)} advisory); review before committing."
+            )
             return 0 if args.allow_breaking else 1
         return 0
 
@@ -616,10 +624,7 @@ def main(argv: list[str] | None = None) -> int:
             use_llm=False,
         )
         if getattr(args, "hard_only", False) and res.get("status") == "ok":
-            filtered = [
-                f for f in (res.get("potential_breaking_changes") or [])
-                if f.get("break_category", "hard_call_break") == "hard_call_break"
-            ]
+            filtered = _hard_breaks(res.get("potential_breaking_changes") or [])
             res["potential_breaking_changes"] = filtered
             res["total_potential_breaking_changes"] = len(filtered)
         html_text = render_html_report(res)

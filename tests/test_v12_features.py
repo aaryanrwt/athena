@@ -213,6 +213,29 @@ def test_check_staged_flags_breaking_change(tmp_path, capsys):
     assert status.strip().startswith("M")
 
 
+def test_check_staged_hard_only(tmp_path, capsys):
+    repo = _make_repo(tmp_path / "repo")
+    args = ["check", "--staged", str(repo)]
+    guarded = "def greet(name):\n    if not name:\n        raise ValueError('empty')\n    return 'hi ' + name\n"
+    (repo / "lib.py").write_text(guarded, encoding="utf-8")
+    _git(repo, "add", "lib.py")
+
+    assert main(args) == 1
+    assert "0 hard, 1 advisory" in capsys.readouterr().out
+    assert main([*args, "--hard-only"]) == 0
+    assert not capsys.readouterr().out
+
+    (repo / "lib.py").write_text(guarded.replace("greet(name)", "greet(name, greeting)"), encoding="utf-8")
+    _git(repo, "add", "lib.py")
+    assert main(args) == 1
+    assert "1 hard, 1 advisory" in capsys.readouterr().out
+    assert main([*args, "--hard-only"]) == 1
+    output = capsys.readouterr().out
+    assert "signature_changed" in output
+    assert "exception_raised_added" not in output
+    assert main([*args, "--hard-only", "--allow-breaking"]) == 0
+
+
 def test_check_requires_staged_flag_and_valid_repo(tmp_path, capsys):
     assert main(["check", str(tmp_path)]) == 2
     assert main(["check", "--staged", str(tmp_path / "missing")]) == 2

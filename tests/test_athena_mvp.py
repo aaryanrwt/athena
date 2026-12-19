@@ -480,6 +480,11 @@ def test_11_breaking_change_detection_ast_precision_and_evidence(sample_git_repo
     assert ("charge_card", "return_type_changed") in change_kinds
     assert ("charge_card", "decorator_changed") in change_kinds
     assert ("charge_card", "exception_raised_added") in change_kinds
+
+    categories = {f["change_kind"]: f["break_category"] for f in findings}
+    assert categories["removed"] == categories["signature_changed"] == "hard_call_break"
+    assert categories["exception_raised_added"] == categories["decorator_changed"] == "advisory"
+
     # 3. `Currency` base class changed from (str, Enum) to (Enum) (griffe#501)
     assert ("Currency", "base_class_changed") in change_kinds
     # 4. TypeScript `fetchInvoice` signature change
