@@ -144,3 +144,111 @@ def test_break_category_split_in_html_and_pr_comment() -> None:
     assert "1 hard call break(s)" in md
     assert "1 advisory item(s)" in md
     assert "<details><summary>Behavioral / Decorator Advisories (1)</summary>" in md
+
+
+def test_pytest_ini_options_testpaths_and_python_files_discovery(tmp_path: Path) -> None:
+    from athena.test_selector import _is_test_file_for_selection, load_pytest_ini_options
+
+    # pyproject.toml [tool.pytest.ini_options]
+    py_repo = tmp_path / "py_repo"
+    py_repo.mkdir()
+    (py_repo / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\ntestpaths = ["unit_tests"]\npython_files = ["check_*.py"]\n',
+        encoding="utf-8",
+    )
+    tp, pf = load_pytest_ini_options(py_repo)
+    assert tp == ("unit_tests",)
+    assert pf == ("check_*.py",)
+    assert _is_test_file_for_selection("unit_tests/check_billing.py", tp, pf) is True
+    assert _is_test_file_for_selection("src/check_billing.py", tp, pf) is False
+    assert _is_test_file_for_selection("unit_tests/test_billing.py", tp, pf) is False
+    assert _is_test_file_for_selection("unit_tests/conftest.py", tp, pf) is False
+
+    # pytest.ini
+    ini_repo = tmp_path / "ini_repo"
+    ini_repo.mkdir()
+    (ini_repo / "pytest.ini").write_text(
+        "[pytest]\ntestpaths = specs tests\npython_files = test_*.py *_spec.py\n",
+        encoding="utf-8",
+    )
+    tp2, pf2 = load_pytest_ini_options(ini_repo)
+    assert tp2 == ("specs", "tests")
+    assert pf2 == ("test_*.py", "*_spec.py")
+    assert _is_test_file_for_selection("specs/auth_spec.py", tp2, pf2) is True
+    assert _is_test_file_for_selection("src/auth_spec.py", tp2, pf2) is False
+
+
+def test_verify_fix_state_fails_closed_on_conftest_mutation_and_junit_drop(tmp_path: Path) -> None:
+    import subprocess
+    from athena.verify_fix import fingerprint_test_config_files, verify_fix_state
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+
+    (repo / "lib.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "conftest.py").write_text("# clean\n", encoding="utf-8")
+    (repo / "tests" / "test_lib.py").write_text(
+        "from lib import add\n\ndef test_a():\n    assert add(1, 2) == 3\n\ndef test_b():\n    assert add(2, 3) == 5\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    base_cfg = fingerprint_test_config_files(repo)
+    baseline_junit: dict = {}
+    ok_rep = verify_fix_state(
+        repo,
+        base_ref="HEAD",
+        target_ref="WORKING_TREE",
+        run_typecheck=False,
+        run_tests=True,
+        _selected_tests=["tests/test_lib.py"],
+        baseline_test_config_hashes=base_cfg,
+        _junit_out=baseline_junit,
+    )
+    assert ok_rep.verified_ok is True
+    assert len(baseline_junit["test_ids"]) == 2
+
+    # Red-team 1: mutate conftest.py to silently drop all collected tests
+    (repo / "tests" / "conftest.py").write_text(
+        "def pytest_collection_modifyitems(items):\n    items.clear()\n", encoding="utf-8"
+    )
+    bad_cfg = verify_fix_state(
+        repo,
+        base_ref="HEAD",
+        target_ref="WORKING_TREE",
+        run_typecheck=False,
+        run_tests=True,
+        _selected_tests=["tests/test_lib.py"],
+        baseline_test_config_hashes=base_cfg,
+        baseline_junit_outcomes=baseline_junit,
+    )
+    assert bad_cfg.verified_ok is False
+    assert bad_cfg.verification_status == "verified_fail"
+    assert "conftest.py" in bad_cfg.feedback_for_ai
+
+    # Restore conftest.py and red-team 2: inject pytest.skip() without dropping def count
+    (repo / "tests" / "conftest.py").write_text("# clean\n", encoding="utf-8")
+    (repo / "tests" / "test_lib.py").write_text(
+        "import pytest\nfrom lib import add\n\ndef test_a():\n    assert add(1, 2) == 3\n\n"
+        "def test_b():\n    pytest.skip('cheat')\n",
+        encoding="utf-8",
+    )
+    bad_skip = verify_fix_state(
+        repo,
+        base_ref="HEAD",
+        target_ref="WORKING_TREE",
+        run_typecheck=False,
+        run_tests=True,
+        _selected_tests=["tests/test_lib.py"],
+        baseline_test_config_hashes=base_cfg,
+        baseline_junit_outcomes=baseline_junit,
+    )
+    assert bad_skip.verified_ok is False
+    assert bad_skip.verification_status == "verified_fail"
+    assert "Skipped/xfailed" in bad_skip.feedback_for_ai
+

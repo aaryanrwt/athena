@@ -17,8 +17,11 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - Upgraded GitHub Action sticky PR comment to render a native Mermaid `flowchart LR` blast-radius diagram, hard-break vs. advisory counts and collapsed advisory/impacted-test tables.
 - **Also included from merged community PRs**:
   - SHA-256 context-slice freshness invariant (`#36`), Claude Code `PreToolUse` hook + `--with-hook` (`#34`) and Zed MCP preset (`#32`).
-- **Real Repository Audit (`docs/evaluation.md`)**:
+- **Real Repository Audits (`docs/evaluation.md`)**:
   - Audited `60` consecutive first-parent commits on `PrefectHQ/fastmcp` (`1,205` commits cloned, `2,711` files): `0` crashes, `100.0%` avg AST parse coverage, `12` breaking commits / `487` findings (`485` `hard_call_break`, `2` `advisory`), up to `237` callers traced in one commit.
+  - Audited `120` consecutive first-parent commits on `pallets/click` (`1,540` commits cloned, auto-detected `testpaths = ["tests"]`): `0` crashes, `100.0%` avg AST parse coverage, `19` breaking commits / `118` findings (`77` `hard_call_break`, `41` `advisory` — `34.75%` noise separated), `4/6` (`66.67%`) top-20 `src+test` co-change recall.
+- **Pytest Config Test Discovery (`src/athena/test_selector.py`)**:
+  - Added stdlib-only `load_pytest_ini_options()` (Python 3.9–3.15 compatible) reading `testpaths` and `python_files` from `pytest.ini`, `pyproject.toml` (`[tool.pytest.ini_options]`) and `setup.cfg` before falling back to heuristics.
 
 ## 1.4.2
 

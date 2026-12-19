@@ -6,6 +6,8 @@ downstream callers directly to the pytest, Playwright, or unit test files that e
 
 from __future__ import annotations
 
+import configparser
+import fnmatch
 import math
 import re
 from collections import Counter
@@ -282,7 +284,89 @@ _EXPLICIT_TEST_BASENAME_RE = re.compile(
 )
 
 
-def _is_test_file_for_selection(rel: str) -> bool:
+def _parse_pytest_list_value(raw: str) -> list[str]:
+    cleaned = raw.replace(",", " ")
+    return [tok.strip().strip("\"'").replace("\\", "/").strip("/") for tok in cleaned.split() if tok.strip().strip("\"'")]
+
+
+def load_pytest_ini_options(repo_root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Read ``(testpaths, python_files)`` from pytest.ini, setup.cfg or pyproject.toml (stdlib-only, Py 3.9+)."""
+    testpaths: list[str] = []
+    python_files: list[str] = []
+
+    pytest_ini = repo_root / "pytest.ini"
+    if pytest_ini.is_file():
+        cp = configparser.ConfigParser()
+        try:
+            cp.read(pytest_ini, encoding="utf-8")
+            if cp.has_section("pytest"):
+                if cp.has_option("pytest", "testpaths"):
+                    testpaths = _parse_pytest_list_value(cp.get("pytest", "testpaths"))
+                if cp.has_option("pytest", "python_files"):
+                    python_files = _parse_pytest_list_value(cp.get("pytest", "python_files"))
+        except (configparser.Error, OSError):
+            pass
+
+    if not testpaths and not python_files:
+        pyproject = repo_root / "pyproject.toml"
+        if pyproject.is_file():
+            try:
+                raw_text = pyproject.read_text(encoding="utf-8")
+                data: dict[str, Any] = {}
+                try:
+                    import tomllib  # type: ignore[import-not-found]
+                    data = tomllib.loads(raw_text)
+                except ModuleNotFoundError:
+                    # Python 3.9 / 3.10 fallback for [tool.pytest.ini_options]
+                    m_sec = re.search(r"(?ms)^\[tool\.pytest\.ini_options\]\s*(.*?)(?=^\[|\Z)", raw_text)
+                    if m_sec:
+                        sec = m_sec.group(1)
+                        ini_opts: dict[str, Any] = {}
+                        for key in ("testpaths", "python_files"):
+                            m_list = re.search(rf"(?ms)^{key}\s*=\s*\[(.*?)\]", sec)
+                            if m_list:
+                                ini_opts[key] = re.findall(r'["\']([^"\']+)["\']', m_list.group(1))
+                            else:
+                                m_str = re.search(rf'(?m)^{key}\s*=\s*["\']([^"\']+)["\']', sec)
+                                if m_str:
+                                    ini_opts[key] = m_str.group(1)
+                        data = {"tool": {"pytest": {"ini_options": ini_opts}}}
+                ini_cfg = (((data.get("tool") or {}).get("pytest") or {}).get("ini_options") or {})
+                tp = ini_cfg.get("testpaths")
+                if isinstance(tp, list):
+                    testpaths = [str(x).replace("\\", "/").strip("/") for x in tp if str(x).strip()]
+                elif isinstance(tp, str):
+                    testpaths = _parse_pytest_list_value(tp)
+                pf = ini_cfg.get("python_files")
+                if isinstance(pf, list):
+                    python_files = [str(x).strip() for x in pf if str(x).strip()]
+                elif isinstance(pf, str):
+                    python_files = _parse_pytest_list_value(pf)
+            except (OSError, ValueError):
+                pass
+
+    if not testpaths and not python_files:
+        setup_cfg = repo_root / "setup.cfg"
+        if setup_cfg.is_file():
+            cp = configparser.ConfigParser()
+            try:
+                cp.read(setup_cfg, encoding="utf-8")
+                if cp.has_section("tool:pytest"):
+                    if cp.has_option("tool:pytest", "testpaths"):
+                        testpaths = _parse_pytest_list_value(cp.get("tool:pytest", "testpaths"))
+                    if cp.has_option("tool:pytest", "python_files"):
+                        python_files = _parse_pytest_list_value(cp.get("tool:pytest", "python_files"))
+            except (configparser.Error, OSError):
+                pass
+
+    return tuple(testpaths), tuple(python_files)
+
+
+def _is_test_file_for_selection(
+    rel: str,
+    pytest_testpaths: tuple[str, ...] = (),
+    pytest_python_files: tuple[str, ...] = (),
+) -> bool:
     norm = rel.replace("\\", "/")
     low = norm.lower()
     if not low.endswith(_TEST_CODE_EXTS):
@@ -291,6 +375,18 @@ def _is_test_file_for_selection(rel: str) -> bool:
     base = parts[-1] if parts else ""
     if base == "conftest.py":  # Pytest configuration, not a test target.
         return False
+    if low.endswith(".py") and (pytest_testpaths or pytest_python_files):
+        in_testpath = True
+        if pytest_testpaths:
+            in_testpath = any(
+                norm == tp or norm.startswith(tp + "/")
+                for tp in pytest_testpaths
+                if tp
+            )
+        if not in_testpath:
+            return False
+        patterns = pytest_python_files or ("test_*.py", "*_test.py")
+        return any(fnmatch.fnmatch(base, pat.lower()) for pat in patterns)
     dir_parts = parts[:-1]
 
     wrapped = f"/{low}"
@@ -487,10 +583,15 @@ def predict_affected_tests(
                         caller_stem_norms.add(_norm_alnum(cstem))
 
     all_files = _collect_tracked_source_files(repo_root)
+    pytest_testpaths, pytest_python_files = load_pytest_ini_options(repo_root)
     test_files = [
         f
         for f in all_files
-        if _is_test_file_for_selection(f.relative_to(repo_root).as_posix())
+        if _is_test_file_for_selection(
+            f.relative_to(repo_root).as_posix(),
+            pytest_testpaths=pytest_testpaths,
+            pytest_python_files=pytest_python_files,
+        )
     ]
 
     raw_candidates: list[dict[str, Any]] = []

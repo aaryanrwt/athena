@@ -29,6 +29,19 @@ Executed across `60` consecutive first-parent commits on `PrefectHQ/fastmcp` (`1
 | **Total Findings (`hard_call_break` / `advisory`)** | `487` (`485` hard call breaks / `2` advisories) |
 | **Largest Single-Commit Caller Blast Radius** | **`237` traced callers** (rendered cleanly to zero-script HTML report) |
 
+### 2. `pallets/click` 120-Commit Recall & Noise-Separation Audit (`1,540` Commits Cloned)
+
+Executed across `120` consecutive first-parent commits on `pallets/click` (`338.4s` wall-clock; auto-detected `testpaths = ["tests"]` via `load_pytest_ini_options()`):
+
+| Metric | Measured Result |
+| :--- | :--- |
+| **Commits Audited** | `120` consecutive first-parent commits |
+| **Crashes** | **`0 / 120`** |
+| **Average Static AST Parse Coverage** | **`100.0%`** |
+| **Breaking Commits Detected** | `19 / 120` |
+| **Total Findings (`hard_call_break` / `advisory`)** | `118` (`77` hard call breaks / `41` advisories — **`34.75%`** noise cleanly separated) |
+| **Top-20 Impacted-Test Recall (`src+test` co-change)** | **`4 / 6` (`66.67%`)** across `5` source+test commits |
+
 ---
 
 ## v1.4.2 `NVIDIA/SkillEvaluator` 160-Commit Audit & Iterative AI Auto-Repair Verification
