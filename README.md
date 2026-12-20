@@ -121,6 +121,13 @@ Drop Athena into Claude Desktop, Cursor, or Claude Code in 10 seconds with `uvx`
 - **Bounded semantic repair:** `athena repair` hands enclosing-function caller slices, the full definition diff, and read-only candidate context to your active MCP client (`--provider handoff`), local Ollama models, or any OpenAI-compatible endpoint.
 - **Fail-closed safety loop:** Every AI edit is checked for syntax errors and test-assertion weakening, verified against real compilers and tests, and rolled back bit-for-bit if verification fails.
 
+**Claude Code plugin:** install the MCP server, the `git commit`/`git push` `PreToolUse` guard, and the `/athena:athena-audit` skill in one step ([details](docs/integrations.md#claude-code-plugin-one-command-install)):
+
+```text
+/plugin marketplace add aaryanrwt/athena
+/plugin install athena@athena
+```
+
 ```bash
 # Auto-generate MCP config for Cursor, Claude Desktop, or VS Code
 athena init-mcp cursor
