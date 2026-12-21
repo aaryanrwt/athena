@@ -20,6 +20,7 @@ from athena.html_report import render_html_report
 from athena.mcp_server import (
     VALID_TOOLSETS,
     VALID_TRANSPORTS,
+    add_mcp_server_arguments,
     analyze_git_history,
     detect_potential_breaking_changes,
     generate_release_notes,
@@ -194,35 +195,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # mcp server command (default if no subcommand or 'mcp')
     p_mcp = sub.add_parser("mcp", help="Run the Athena MCP server (stdio or local streamable-http)")
-    p_mcp.add_argument(
-        "--transport",
-        choices=list(VALID_TRANSPORTS),
-        default="stdio",
-        help="MCP transport mode: stdio (default) or streamable-http",
-    )
-    p_mcp.add_argument("--host", default="127.0.0.1", help="Bind host for streamable-http (default: 127.0.0.1)")
-    p_mcp.add_argument("--port", type=int, default=8765, help="Bind port for streamable-http (default: 8765)")
-    p_mcp.add_argument(
-        "--toolsets",
-        default=None,
-        help=f"Comma-separated MCP toolsets to expose ({', '.join(VALID_TOOLSETS)}, or all)",
-    )
-    p_mcp.add_argument(
-        "--read-only",
-        action="store_true",
-        help="Strict read-only MCP mode (excludes write-capable tools and disables .athena/ cache and ledger writes)",
-    )
-    p_mcp.add_argument(
-        "--allowed-root",
-        action="append",
-        default=None,
-        help="Restrict repo_path to this directory (repeatable; or set ATHENA_ALLOWED_ROOTS)",
-    )
-    p_mcp.add_argument(
-        "--allow-remote",
-        action="store_true",
-        help="Allow non-loopback streamable-http binding (use with caution)",
-    )
+    add_mcp_server_arguments(p_mcp)
 
     # interactive terminal UI command
     p_ui = sub.add_parser("ui", help="Launch the interactive Athena Studio Terminal UI")
