@@ -193,6 +193,7 @@ athena graph . --query "auth"
 
 # Detect breaking changes, affected callers, and generate a dark-mode zero-JS HTML blast-radius map
 athena check --staged
+athena check --staged --hard-only  # Ignore advisories such as new validation exceptions
 athena breaking-changes . --base main --target HEAD --hard-only
 athena report . --html --base main --target HEAD --output blast-radius.html
 
