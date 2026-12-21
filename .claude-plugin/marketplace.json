@@ -1,0 +1,21 @@
+{
+  "name": "athena",
+  "owner": {
+    "name": "Aaryan Rawat",
+    "url": "https://github.com/aaryanrwt"
+  },
+  "metadata": {
+    "description": "Athena change-intelligence plugin for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "athena",
+      "source": "./",
+      "description": "Local-first change-intelligence guardrail for Claude Code: Athena's MCP server, a PreToolUse hook that blocks git commit/push on breaking staged changes, and an /athena-audit breaking-change and blast-radius review.",
+      "version": "1.4.4",
+      "category": "development",
+      "homepage": "https://github.com/aaryanrwt/athena",
+      "license": "Apache-2.0"
+    }
+  ]
+}

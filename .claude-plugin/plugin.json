@@ -1,0 +1,45 @@
+{
+  "name": "athena",
+  "version": "1.4.4",
+  "description": "Local-first change-intelligence guardrail for Claude Code: Athena's MCP server, a PreToolUse hook that blocks git commit/push on breaking staged changes, and an /athena-audit breaking-change and blast-radius review.",
+  "author": {
+    "name": "Aaryan Rawat",
+    "url": "https://github.com/aaryanrwt"
+  },
+  "homepage": "https://github.com/aaryanrwt/athena",
+  "repository": "https://github.com/aaryanrwt/athena",
+  "license": "Apache-2.0",
+  "keywords": [
+    "mcp",
+    "breaking-changes",
+    "blast-radius",
+    "code-graph",
+    "guardrail",
+    "pre-commit",
+    "ast"
+  ],
+  "mcpServers": {
+    "athena": {
+      "command": "uvx",
+      "args": [
+        "athena-mcp"
+      ],
+      "env": {
+        "ATHENA_ALLOWED_ROOTS": "${CLAUDE_PROJECT_DIR}"
+      }
+    }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json, re, subprocess, sys; d = json.load(sys.stdin); cmd = (d.get(\"tool_input\") or {}).get(\"command\") or \"\"; m = re.search(r\"(?:^|[;&|\\n])\\s*git(?:\\s+(?:-[Cc]\\s+\\S+|-\\S+))*\\s+(?:commit|push)\\b\", cmd); r = subprocess.run([\"athena\", \"check\", \"--staged\"], cwd=d.get(\"cwd\") or None, capture_output=True, text=True) if m else None; sys.stderr.write((r.stdout or \"\") + (r.stderr or \"\")) if r and r.returncode == 1 else None; sys.exit(2 if r and r.returncode == 1 else 0)'"
+          }
+        ]
+      }
+    ]
+  }
+}

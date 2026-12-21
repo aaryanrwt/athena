@@ -63,12 +63,35 @@ user, and uses `athena` as the entrypoint.
 ```yaml
 repos:
   - repo: https://github.com/aaryanrwt/athena
-    rev: v1.4.1   # use the latest release tag
+    rev: v1.4.4   # use the latest release tag
     hooks:
       - id: athena-check
 ```
 
-The hook runs `athena check --staged`.
+The hook runs `athena check --staged`. Try it in a repository without editing its config:
+
+```bash
+pre-commit try-repo https://github.com/aaryanrwt/athena athena-check --verbose
+```
+
+## Claude Code plugin (one-command install)
+
+The repository is also a Claude Code plugin marketplace. Inside Claude Code run:
+
+```text
+/plugin marketplace add aaryanrwt/athena
+/plugin install athena@athena
+```
+
+Or from a shell: `claude plugin marketplace add aaryanrwt/athena && claude plugin install athena@athena`.
+
+The plugin wires up:
+
+- **MCP server:** `uvx athena-mcp` (18 tools), jailed to the open project via `ATHENA_ALLOWED_ROOTS=${CLAUDE_PROJECT_DIR}`. Requires [`uv`](https://docs.astral.sh/uv/).
+- **`PreToolUse` hook:** the same recipe as the section below. It blocks `git commit` / `git push` when `athena check --staged` finds breaking changes. The hook calls `athena` from `PATH`, so install the CLI too (`uv tool install athena-mcp` or `pipx install athena-mcp`).
+- **Skills:** `/athena:athena-audit` for a one-step breaking-change, blast-radius, and affected-tests review (optionally `/athena:athena-audit <base> <target>`), plus the `athena` agent protocol skill.
+
+The plugin does not change `athena init-mcp`; use either the plugin or the `init-mcp` presets, not both, to avoid registering the server and hook twice.
 
 ## Claude Code `PreToolUse` hook (hard local guardrail)
 
