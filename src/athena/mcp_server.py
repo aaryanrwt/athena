@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import inspect
 import json
 import os
@@ -1503,11 +1504,61 @@ def run_mcp_stdio_server() -> None:
     run_mcp_server(transport="stdio")
 
 
-def main() -> None:
+def _parse_mcp_server_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="athena-mcp", description="Athena MCP server")
+    parser.add_argument(
+        "--transport",
+        choices=list(VALID_TRANSPORTS),
+        default="stdio",
+        help="MCP transport mode: stdio (default) or streamable-http",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host for streamable-http transport")
+    parser.add_argument("--port", type=int, default=8765, help="Bind port for streamable-http transport")
+    parser.add_argument(
+        "--toolsets",
+        default=None,
+        help="Comma-separated MCP toolsets to expose: read,write,admin,all",
+    )
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Expose only read-only MCP tools and fail closed on write tools",
+    )
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow non-loopback streamable-http bind (also requires ATHENA_MCP_ALLOW_REMOTE=1)",
+    )
+    parser.add_argument(
+        "--allowed-root",
+        action="append",
+        default=None,
+        metavar="PATH",
+        help="Restrict repo/file tools to this workspace root; repeat for several roots",
+    )
+    return parser.parse_args(argv)
+
+
+def _merged_allowed_roots(cli_roots: Sequence[str] | None) -> list[str] | None:
+    env_roots = [root for root in os.environ.get("ATHENA_ALLOWED_ROOTS", "").split(os.pathsep) if root]
+    merged = [*env_roots, *(cli_roots or [])]
+    return merged or None
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Console-script entrypoint for the ``athena-mcp`` server."""
+    args = _parse_mcp_server_args(argv)
     try:
-        run_mcp_stdio_server()
-    except RuntimeError as exc:
+        run_mcp_server(
+            transport=args.transport,
+            host=args.host,
+            port=args.port,
+            toolsets=args.toolsets,
+            read_only=args.read_only,
+            allow_remote=args.allow_remote,
+            allowed_roots=_merged_allowed_roots(args.allowed_root),
+        )
+    except (AthenaValidationError, RuntimeError) as exc:
         print(f"athena-mcp: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
 
