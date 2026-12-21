@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import inspect
 import json
 import os
@@ -1503,10 +1504,72 @@ def run_mcp_stdio_server() -> None:
     run_mcp_server(transport="stdio")
 
 
-def main() -> None:
-    """Console-script entrypoint for the ``athena-mcp`` server."""
+def add_mcp_server_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """Register the MCP server flags shared by ``athena mcp`` and ``athena-mcp``."""
+    parser.add_argument(
+        "--transport",
+        choices=list(VALID_TRANSPORTS),
+        default="stdio",
+        help="MCP transport mode: stdio (default) or streamable-http",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host for streamable-http (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765, help="Bind port for streamable-http (default: 8765)")
+    parser.add_argument(
+        "--toolsets",
+        default=None,
+        help=f"Comma-separated MCP toolsets to expose ({', '.join(VALID_TOOLSETS)}, or all)",
+    )
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Strict read-only MCP mode (excludes write-capable tools and disables .athena/ cache and ledger writes)",
+    )
+    parser.add_argument(
+        "--allowed-root",
+        action="append",
+        default=None,
+        help=(
+            "Restrict repo_path to this directory (repeatable; or set ATHENA_ALLOWED_ROOTS). "
+            "When given, it replaces any ATHENA_ALLOWED_ROOTS value for this server process."
+        ),
+    )
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow non-loopback streamable-http binding (use with caution)",
+    )
+    return parser
+
+
+def build_mcp_arg_parser(prog: str = "athena-mcp") -> argparse.ArgumentParser:
+    """Build the argument parser for the standalone ``athena-mcp`` console script."""
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description=f"Athena v{__version__} MCP server (stdio or local streamable-http)",
+    )
+    parser.add_argument("--version", action="version", version=f"athena-mcp {__version__}")
+    return add_mcp_server_arguments(parser)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Console-script entrypoint for the ``athena-mcp`` server.
+
+    Unknown flags exit with status 2 (argparse) instead of being silently ignored.
+    """
+    args = build_mcp_arg_parser().parse_args(argv)
     try:
-        run_mcp_stdio_server()
+        run_mcp_server(
+            transport=args.transport,
+            host=args.host,
+            port=args.port,
+            toolsets=args.toolsets,
+            read_only=args.read_only,
+            allow_remote=args.allow_remote,
+            allowed_roots=args.allowed_root,
+        )
+    except AthenaValidationError as exc:
+        print(f"athena-mcp: {exc.code}: {exc.message}", file=sys.stderr)
+        raise SystemExit(2) from None
     except RuntimeError as exc:
         print(f"athena-mcp: {exc}", file=sys.stderr)
         raise SystemExit(1) from None

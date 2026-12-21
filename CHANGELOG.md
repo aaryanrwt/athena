@@ -2,6 +2,16 @@
 
 All notable changes to Athena are recorded here. The project follows semantic versioning.
 
+## Unreleased
+
+### Fixed
+
+- **`athena-mcp` now enforces `--allowed-root` (`#42`, `src/athena/mcp_server.py`, `src/athena/cli.py`)**:
+  - The `athena-mcp` console script used to ignore every command-line flag, so `uvx athena-mcp --allowed-root <repo>` (as printed by `athena init-mcp` and the README) ran with no workspace jail unless `ATHENA_ALLOWED_ROOTS` was set.
+  - `athena-mcp` now parses the same flags as `athena mcp` (`--allowed-root` (repeatable), `--toolsets`, `--read-only`, `--transport`, `--host`, `--port`, `--allow-remote`) via a shared `add_mcp_server_arguments()` helper, so the two entrypoints cannot drift apart again.
+  - Unknown flags and invalid allowed roots now exit with status 2 and an error instead of being silently ignored.
+  - `ATHENA_ALLOWED_ROOTS` behaves as before when no `--allowed-root` is passed; when the flag is passed it takes precedence for that server process (same as `athena mcp`).
+
 ## 1.4.4
 
 ### Added (Snapshot & Golden-File Guard)
