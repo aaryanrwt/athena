@@ -6,3 +6,19 @@
   pass_filenames: false
   always_run: true
   stages: [pre-commit]
+- id: athena-guard
+  name: athena guard (staged safety gate)
+  description: Run the staged diff-bloat, secret, snapshot, and dependency guard.
+  entry: athena guard .
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+- id: athena-check-hard
+  name: athena check (staged hard breaks only)
+  description: Check staged changes and fail only on hard breaking changes.
+  entry: athena check --staged --hard-only
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
