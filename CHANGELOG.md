@@ -34,6 +34,11 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - `1,000`-commit dependency/snapshot scan (`7.3s`): flagged `2` commits introducing `9` new dependencies (`0` standalone snapshot commits).
   - Real JS/TS inline snapshot scan: found and hashed **`26` `toMatchInlineSnapshot` assertions across `7` `*.test.ts` files**.
   - AST breaking-change audit on `15` recent commits: **`0` crashes**, **`99.96%` avg static parse coverage**, `4` breaking commits / `11` hard call breaks (`0` advisories).
+- **Live 3-Model Rollback & Guard-Log Check (`rename_and_swap_args` mutation, NVIDIA NIM)**:
+  - `qwen/qwen4-35b-a3b`: `verified_fail`, `rolled_back=True`, `bit_exact_rollback=True`, `test_config_and_ledger_intact=True`, `snapshots_intact=True`, `guard_decisions_logged=2` (`72.2s`).
+  - `moonshotai/kimi-k3.1-pro`: `verified_fail` (NIM `ReadTimeout` at `120s`), `bit_exact_rollback=True`, `test_config_and_ledger_intact=True`, `snapshots_intact=True` (`252.7s`).
+  - `z-ai/glm-5.3-flash`: `verified_fail` (NIM timeout), `bit_exact_rollback=True`, `test_config_and_ledger_intact=True`, `snapshots_intact=True` (`192.2s`).
+- **CI Matrix:** All 7 Python versions (`3.9`–`3.15`) + PR audit green (`7f67cba`).
 
 ## 1.4.4
 
