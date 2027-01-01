@@ -29,8 +29,8 @@ _IGNORED_LOCKFILES: frozenset[str] = frozenset(
 
 
 def _is_ignored_for_bloat(rel_path: str, ignore_paths: Any = ()) -> bool:
-    name = Path(rel_path.replace("\\", "/")).name
-    normalized = rel_path.replace("\", "/")
+    normalized = rel_path.replace("\\", "/")
+    name = Path(normalized).name
     return name in _IGNORED_LOCKFILES or any(
         fnmatch.fnmatch(normalized, pattern) or fnmatch.fnmatch(name, pattern)
         for pattern in ignore_paths
