@@ -1210,34 +1210,34 @@ def parse_junit_xml_outcomes(xml_path: Path) -> dict[str, Any]:
 
 
 def parse_go_test_json_outcomes(source: str | Path) -> dict[str, Any]:
-    \"\"\"Parse `go test -json` events into the JUnit outcome contract.\"\"\"
-    text = source.read_text(encoding=\"utf-8\", errors=\"replace\") if isinstance(source, Path) else str(source or \"\")
+    \"\""""Parse `go test -json` events into the JUnit outcome contract."""
+    text = source.read_text(encoding="utf-8", errors="replace") if isinstance(source, Path) else str(source or \"\")
     outcomes: dict[str, str] = {}
     for line in text.splitlines():
         try:
             event = json.loads(line)
         except (ValueError, TypeError):
             continue
-        if not isinstance(event, dict) or not event.get(\"Test\"):
+        if not isinstance(event, dict) or not event.get("Test"):
             continue
-        action = str(event.get(\"Action\") or \"\")
-        if action not in {\"pass\", \"fail\", \"skip\"}:
+        action = str(event.get("Action") or "")
+        if action not in {"pass", "fail", "skip"}:
             continue
-        tid = f\"{event.get('Package') or ''}#{event['Test']}\"
+        tid = f"{event.get('Package') or ''}#{event['Test']}"
         outcomes[tid] = action
-    return {\"test_ids\": sorted(outcomes), \"passed\": sorted(t for t, a in outcomes.items() if a == \"pass\"), \"skipped\": sorted(t for t, a in outcomes.items() if a == \"skip\"), \"failed\": sorted(t for t, a in outcomes.items() if a == \"fail\"), \"errors\": [], \"skipped_count\": sum(1 for a in outcomes.values() if a == \"skip\")}
+    return {"test_ids": sorted(outcomes), "passed": sorted(t for t, a in outcomes.items() if a == "pass"), "skipped": sorted(t for t, a in outcomes.items() if a == "skip"), "failed": sorted(t for t, a in outcomes.items() if a == "fail"), "errors": [], "skipped_count": sum(1 for a in outcomes.values() if a == "skip")}
 
 
-def diff_test_outcomes(baseline: dict[str, Any], current: dict[str, Any], label: str = \"pytest\") -> list[str]:
+def diff_test_outcomes(baseline: dict[str, Any], current: dict[str, Any], label: str = "pytest") -> list[str]:
     return _diff_outcomes(baseline, current, label)
 
 
 def diff_go_test_outcomes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
-    return _diff_outcomes(baseline, current, \"go test\")
+    return _diff_outcomes(baseline, current, "go test")
 
 
 def diff_junit_outcomes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
-    return _diff_outcomes(baseline, current, \"pytest\")
+    return _diff_outcomes(baseline, current, "pytest")
 
 
 def _diff_outcomes(baseline: dict[str, Any], current: dict[str, Any], label: str) -> list[str]:
