@@ -210,3 +210,25 @@ export ATHENA_TARGET_PYTHON="$PWD/.venv/bin/python"
 ```powershell
 $env:ATHENA_TARGET_PYTHON = (Resolve-Path ".venv\Scripts\python.exe").Path
 ```
+
+
+## SARIF / GitHub Code Scanning
+
+Export SARIF 2.1.0 and upload it to Code Scanning:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - run: pip install athena-mcp
+  - run: athena breaking-changes . --format sarif --sarif-out athena.sarif
+  - uses: github/codeql-action/upload-sarif@v3
+    with:
+      sarif_file: athena.sarif
+```
+
+`athena guard . --format sarif --sarif-out athena.sarif` exports staged guard findings the same way.
