@@ -63,12 +63,12 @@ user, and uses `athena` as the entrypoint.
 ```yaml
 repos:
   - repo: https://github.com/aaryanrwt/athena
-    rev: v1.4.4   # use the latest release tag
+    rev: v1.4.5   # use the latest release tag
     hooks:
-      - id: athena-check
+      - id: athena-guard
 ```
 
-The hook runs `athena check --staged`. Try it in a repository without editing its config:
+`athena-guard` runs `athena guard .`. Two narrower hooks are also available: `athena-check` runs `athena check --staged`, and `athena-check-hard` runs `athena check --staged --hard-only`. Try it in a repository without editing its config:
 
 ```bash
 pre-commit try-repo https://github.com/aaryanrwt/athena athena-check --verbose
