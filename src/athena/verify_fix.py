@@ -8,6 +8,7 @@ working-tree rollback when verification gates fail.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -684,7 +685,7 @@ def _build_verification_specs(
                     specs.append({
                         "phase": "test",
                         "tool": "go:test",
-                        "cmd": [go_bin, "test", "-short", "-count=1", go_t_arg, *go_pkg_dirs],
+                        "cmd": [go_bin, "test", "-json", "-short", "-count=1", go_t_arg, *go_pkg_dirs],
                         "stop_group": None,
                     })
                 else:
@@ -894,6 +895,7 @@ def _exec_check_cmd(
     *,
     timeout_sec: int,
     extra_env: dict[str, str] | None = None,
+    capture_out: dict[str, Any] | None = None,
 ) -> CommandCheckResult:
     """Run an allowlisted verification command with shell=False, bounded output, and process-tree timeout cleanup."""
     env = os.environ.copy()
@@ -1207,7 +1209,38 @@ def parse_junit_xml_outcomes(xml_path: Path) -> dict[str, Any]:
     }
 
 
+def parse_go_test_json_outcomes(source: str | Path) -> dict[str, Any]:
+    \"\"\"Parse `go test -json` events into the JUnit outcome contract.\"\"\"
+    text = source.read_text(encoding=\"utf-8\", errors=\"replace\") if isinstance(source, Path) else str(source or \"\")
+    outcomes: dict[str, str] = {}
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(event, dict) or not event.get(\"Test\"):
+            continue
+        action = str(event.get(\"Action\") or \"\")
+        if action not in {\"pass\", \"fail\", \"skip\"}:
+            continue
+        tid = f\"{event.get('Package') or ''}#{event['Test']}\"
+        outcomes[tid] = action
+    return {\"test_ids\": sorted(outcomes), \"passed\": sorted(t for t, a in outcomes.items() if a == \"pass\"), \"skipped\": sorted(t for t, a in outcomes.items() if a == \"skip\"), \"failed\": sorted(t for t, a in outcomes.items() if a == \"fail\"), \"errors\": [], \"skipped_count\": sum(1 for a in outcomes.values() if a == \"skip\")}
+
+
+def diff_test_outcomes(baseline: dict[str, Any], current: dict[str, Any], label: str = \"pytest\") -> list[str]:
+    return _diff_outcomes(baseline, current, label)
+
+
+def diff_go_test_outcomes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    return _diff_outcomes(baseline, current, \"go test\")
+
+
 def diff_junit_outcomes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    return _diff_outcomes(baseline, current, \"pytest\")
+
+
+def _diff_outcomes(baseline: dict[str, Any], current: dict[str, Any], label: str) -> list[str]:
     """Fail-closed diff comparing post-edit JUnit XML outcomes against a baseline run."""
     issues: list[str] = []
     base_ids = set(baseline.get("test_ids") or ())
@@ -1216,7 +1249,7 @@ def diff_junit_outcomes(baseline: dict[str, Any], current: dict[str, Any]) -> li
     if dropped:
         preview = ", ".join(dropped[:5])
         suffix = f" (+{len(dropped) - 5} more)" if len(dropped) > 5 else ""
-        issues.append(f"Baseline test case(s) disappeared from pytest collection: {preview}{suffix}.")
+        issues.append(f"Baseline test case(s) disappeared from {label} collection: {preview}{suffix}.")
 
     base_passed = set(baseline.get("passed") or ())
     curr_passed = set(current.get("passed") or ())
@@ -1278,7 +1311,13 @@ def _run_specs(
                 repo_root,
                 timeout_sec=int(sp.get("timeout_sec") or timeout_sec),
                 extra_env=sp.get("extra_env"),
+                capture_out=(capture := {}) if junit_out is not None else None,
             )
+            if sp["tool"] == "go:test" and junit_out is not None:
+                parsed = parse_go_test_json_outcomes(capture.get("stdout", ""))
+                for _k in ("test_ids", "passed", "skipped", "failed", "errors"):
+                    junit_out[_k] = sorted(set(junit_out.get(_k, ())) | set(parsed[_k]))
+                junit_out["skipped_count"] = len(junit_out["skipped"])
             if junit_tmp_file is not None and junit_out is not None:
                 parsed = parse_junit_xml_outcomes(junit_tmp_file)
                 junit_out["test_ids"] = sorted(set(junit_out.get("test_ids", ())) | set(parsed["test_ids"]))
