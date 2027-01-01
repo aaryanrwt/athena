@@ -26,8 +26,10 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - Fingerprints `.athena/assertion_ledger.json` alongside test-config files and blocks auto-promoting it into `allowed_files`.
 - **New-Dependency / Slopsquatting Guard (`src/athena/dependency_guard.py`)**:
   - Zero-LLM scanner flagging newly added packages (and unpinned specs) across `pyproject.toml`, `requirements*.txt`, `package.json`, `Cargo.toml` and `go.mod`.
+- **Staged Secret, `.env` / `.claude/settings.local.json` & Destructive Command Guard (`src/athena/secret_guard.py`)**:
+  - Blocks committing `.env`, `.claude/settings.local.json`, private keys or API token patterns (`sk-`, `nvapi-`, `ghp_`, `github_pat_`, `AKIA`, `xox*`, `pypi-`) and adds `athena guard --command "<cmd>"` to intercept `rm -rf`, `git reset --hard`, `git push --force`, `git clean -fd`, `curl | sh` and `DROP TABLE`.
 - **Unified `athena guard` & `athena ledger` CLI (`src/athena/cli.py`)**:
-  - Added `athena guard` (single staged safety gate combining breaking changes, new dependencies, snapshot review and assertion-ledger check) and `athena ledger {snapshot,check}`.
+  - Added `athena guard` (single staged safety gate combining breaking changes, secrets, new dependencies, snapshot review, assertion-ledger check and destructive shell-command checks) and `athena ledger {snapshot,check}`.
 - **Merged Community Fixes**:
   - `athena-mcp` now parses `--allowed-root` and rejects unknown flags (`#44`), native Claude Code plugin/marketplace pack (`#41`) and `--hard-only` on `athena check --staged` (`#40`).
 - **Real Repository Audit (`pingdotgg/t3code`, `1,200` commits cloned, `41,903` files)**:

@@ -290,11 +290,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Audit-only mode: print breaking changes but exit 0 (override for intentional breaking changes)",
     )
 
-    # guard command (1-command staged safety gate: breaks + deps + snapshots + ledger)
-    p_grd = sub.add_parser("guard", help="Unified staged guardrail: breaking changes, new dependencies, snapshots & assertion ledger")
+    # guard command (1-command staged safety gate: breaks + deps + secrets + snapshots + ledger + destructive cmds)
+    p_grd = sub.add_parser("guard", help="Unified staged guardrail: breaking changes, secrets, new deps, snapshots, ledger & destructive commands")
     p_grd.add_argument("repo_path", nargs="?", default=".", help="Path to local Git repository (default: .)")
     p_grd.add_argument("--hard-only", action="store_true", help="Gate only on hard call-site breaks")
     p_grd.add_argument("--allow-breaking", action="store_true", help="Warn and exit 0 instead of failing")
+    p_grd.add_argument("--command", dest="shell_command", default=None, help="Check a shell command for destructive operations (for PreToolUse hooks)")
 
     # ledger command (split-commit assertion ledger)
     p_led = sub.add_parser("ledger", help="Manage split-commit AST assertion ledger (.athena/assertion_ledger.json)")
@@ -617,6 +618,26 @@ def main(argv: list[str] | None = None) -> int:
         from athena.assertion_ledger import DEFAULT_LEDGER_REL, verify_against_assertion_ledger
         from athena.dependency_guard import scan_diff_for_new_dependencies
         from athena.guard_log import record_guard_decision
+        from athena.secret_guard import scan_command_for_destructive_ops, scan_staged_secrets
+
+        shell_cmd = getattr(args, "shell_command", None)
+        if shell_cmd is not None:
+            hits = scan_command_for_destructive_ops(shell_cmd)
+            if hits:
+                for h in hits:
+                    print(f"athena guard: [destructive_command] {h['reason']}")
+                try:
+                    record_guard_decision(
+                        validate_repo_path(args.repo_path),
+                        trigger="destructive_command",
+                        outcome="block",
+                        reason="; ".join(h["rule"] for h in hits),
+                    )
+                except AthenaValidationError:
+                    pass
+                return 0 if args.allow_breaking else 1
+            print("athena guard: command OK")
+            return 0
 
         try:
             root = validate_repo_path(args.repo_path)
@@ -683,8 +704,21 @@ def main(argv: list[str] | None = None) -> int:
                     reason=f"{led.get('violations_count', 0)} assertion ledger violation(s).",
                 )
 
+        secret_hits = scan_staged_secrets(root)
+        if secret_hits:
+            blocked = True
+            for sh in secret_hits:
+                print(f"athena guard: [secret_leak] {sh['reason']}")
+            record_guard_decision(
+                root,
+                trigger="secret_leak",
+                outcome="block",
+                files=[sh["file"] for sh in secret_hits],
+                reason=f"{len(secret_hits)} staged secret/sensitive-file hit(s).",
+            )
+
         if not blocked and not snap_files and not new_deps:
-            print("athena guard: PASS (0 breaking changes, 0 snapshot drifts, 0 new dependencies)")
+            print("athena guard: PASS (0 breaking changes, 0 secrets, 0 snapshot drifts, 0 new dependencies)")
         return 0 if (not blocked or args.allow_breaking) else 1
 
     if args.command == "report":
