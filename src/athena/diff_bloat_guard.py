@@ -132,8 +132,10 @@ def _fallback_guard_table(text: str) -> dict[str, Any]:
                 table[key] = int(raw)
             elif key == "strict_bloat":
                 table[key] = {"true": True, "false": False}[raw.lower()]
-            else:
-                table[key] = re.findall(r"['\"]([^'\"]+)['\"]", raw)
+            elif key == "ignore_paths":
+                stripped = raw.strip()
+                if stripped.startswith("[") and stripped.endswith("]"):
+                    table[key] = re.findall(r"['\"]([^'\"]+)['\"]", stripped)
         except (ValueError, KeyError):
             continue
     return table

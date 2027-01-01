@@ -311,6 +311,46 @@ Athena is Apache-2.0 and developed in the open. Bug reports, new language fixtur
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - Open an issue with a minimal reproduction, or send a pull request that includes a regression test.
 
+## Contributors
+
+Thank you to everyone who has contributed code, fixes, translations, tests, and feedback to Athena.
+
+<p align="center">
+  <a href="https://github.com/aaryanrwt"><img src="https://avatars.githubusercontent.com/u/288249738?v=4&s=96" width="60" height="60" alt="@aaryanrwt" /></a>
+  <a href="https://github.com/atom2558"><img src="https://avatars.githubusercontent.com/u/172835377?v=4&s=96" width="60" height="60" alt="@atom2558" /></a>
+  <a href="https://github.com/alok-404"><img src="https://avatars.githubusercontent.com/u/301439027?v=4&s=96" width="60" height="60" alt="@alok-404" /></a>
+  <a href="https://github.com/Gh0stlyKn1ght"><img src="https://avatars.githubusercontent.com/u/26194374?v=4&s=96" width="60" height="60" alt="@Gh0stlyKn1ght" /></a>
+  <a href="https://github.com/Moaz-Khur"><img src="https://avatars.githubusercontent.com/u/368934845?v=4&s=96" width="60" height="60" alt="@Moaz-Khur" /></a>
+  <a href="https://github.com/limeefun"><img src="https://avatars.githubusercontent.com/u/132744350?v=4&s=96" width="60" height="60" alt="@limeefun" /></a>
+  <a href="https://github.com/anjalisrgi"><img src="https://avatars.githubusercontent.com/u/161213844?v=4&s=96" width="60" height="60" alt="@anjalisrgi" /></a>
+  <a href="https://github.com/Anshtanwar8882"><img src="https://avatars.githubusercontent.com/u/182049157?v=4&s=96" width="60" height="60" alt="@Anshtanwar8882" /></a>
+  <a href="https://github.com/luckey8031"><img src="https://avatars.githubusercontent.com/u/362657962?v=4&s=96" width="60" height="60" alt="@luckey8031" /></a>
+  <a href="https://github.com/loaff123"><img src="https://avatars.githubusercontent.com/u/133622825?v=4&s=96" width="60" height="60" alt="@loaff123" /></a>
+  <a href="https://github.com/lw-liuwang"><img src="https://avatars.githubusercontent.com/u/90660621?v=4&s=96" width="60" height="60" alt="@lw-liuwang" /></a>
+  <a href="https://github.com/etolip"><img src="https://avatars.githubusercontent.com/u/101134946?v=4&s=96" width="60" height="60" alt="@etolip" /></a>
+  <a href="https://github.com/hcyinnn"><img src="https://github.com/hcyinnn.png?size=96" width="60" height="60" alt="@hcyinnn" /></a>
+  <a href="https://github.com/sribalan98"><img src="https://github.com/sribalan98.png?size=96" width="60" height="60" alt="@sribalan98" /></a>
+</p>
+
+<p align="center">
+  <sub>
+    <a href="https://github.com/aaryanrwt">@aaryanrwt</a> ·
+    <a href="https://github.com/atom2558">@atom2558</a> ·
+    <a href="https://github.com/alok-404">@alok-404</a> ·
+    <a href="https://github.com/Gh0stlyKn1ght">@Gh0stlyKn1ght</a> ·
+    <a href="https://github.com/Moaz-Khur">@Moaz-Khur</a> ·
+    <a href="https://github.com/limeefun">@limeefun</a> ·
+    <a href="https://github.com/anjalisrgi">@anjalisrgi</a> ·
+    <a href="https://github.com/Anshtanwar8882">@Anshtanwar8882</a> ·
+    <a href="https://github.com/luckey8031">@luckey8031</a> ·
+    <a href="https://github.com/loaff123">@loaff123</a> ·
+    <a href="https://github.com/lw-liuwang">@lw-liuwang</a> ·
+    <a href="https://github.com/etolip">@etolip</a> ·
+    <a href="https://github.com/hcyinnn">@hcyinnn</a> ·
+    <a href="https://github.com/sribalan98">@sribalan98</a>
+  </sub>
+</p>
+
 ## License
 
 Released under the [Apache 2.0 License](LICENSE). Maintained by [Aaryan Rawat](https://github.com/aaryanrwt).
