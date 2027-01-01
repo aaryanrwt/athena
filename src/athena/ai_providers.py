@@ -90,6 +90,7 @@ class CallerContextSlice(BaseModel):
     context_window: str
     file_imports: str = ""
     source_sha256: str = ""
+    slice_sha256: str = ""
 
 
 class StaleContextSliceError(AthenaValidationError):
@@ -451,8 +452,11 @@ def is_snapshot_or_golden_path(rel_path: str) -> bool:
 
 
 def is_test_config_path(rel_path: str) -> bool:
-    """Return True if ``rel_path`` is a test-affecting config file that must never be auto-edited."""
-    return Path(rel_path.replace("\\", "/")).name.lower() in TEST_CONFIG_FILENAMES
+    """Return True if ``rel_path`` is a test-affecting config file or ledger that must never be auto-edited."""
+    norm = rel_path.replace("\\", "/").lower()
+    if norm.endswith(".athena/assertion_ledger.json") or norm == "assertion_ledger.json":
+        return True
+    return Path(norm).name in TEST_CONFIG_FILENAMES
 
 
 def _disk_file_sha256(repo_root: Path, rel_path: str) -> str | None:
@@ -734,13 +738,29 @@ def _refresh_context_slices(
     return refreshed
 
 
+def _anchored_slice_sha256(lines: list[str], start_line: int, end_line: int, anchor: int = 2) -> str:
+    """Hash ``[start_line-anchor..end_line+anchor]`` normalized content (Yuhai Xia formatter compromise)."""
+    lo = max(0, start_line - 1 - anchor)
+    hi = min(len(lines), end_line + anchor)
+    segment = "\n".join(lines[lo:hi])
+    return hashlib.sha256(segment.encode("utf-8", errors="replace")).hexdigest()
+
+
 def verify_context_slices_fresh(
     repo_root: Path,
     tasks: Sequence[AIRepairTask] | AIRepairTask,
 ) -> list[str]:
-    """Fail closed if any hashed CallerContextSlice no longer matches the file on disk."""
+    """Fail closed if any hashed CallerContextSlice no longer matches the file on disk.
+
+    When a slice carries ``slice_sha256`` and the whole file changed (e.g. a formatter
+    rewrote imports elsewhere) while the anchored slice lines remain identical, we log
+    an advisory decision instead of forcing an unnecessary restart.
+    """
+    from athena.guard_log import record_guard_decision
+
     task_list = [tasks] if isinstance(tasks, AIRepairTask) else list(tasks)
     disk_hashes: dict[str, str | None] = {}
+    disk_lines: dict[str, list[str] | None] = {}
     drifted_files: list[str] = []
 
     for task in task_list:
@@ -750,9 +770,33 @@ def verify_context_slices_fresh(
             if cs.file_path not in disk_hashes:
                 disk_hashes[cs.file_path] = _disk_file_sha256(repo_root, cs.file_path)
             if disk_hashes[cs.file_path] != cs.source_sha256:
+                if cs.slice_sha256:
+                    if cs.file_path not in disk_lines:
+                        target = repo_root / cs.file_path
+                        if is_safe_repo_file(repo_root, target) and target.is_file():
+                            disk_lines[cs.file_path] = decode_bytes_safely(target.read_bytes()).splitlines()
+                        else:
+                            disk_lines[cs.file_path] = None
+                    cur_lines = disk_lines[cs.file_path]
+                    if cur_lines is not None and _anchored_slice_sha256(cur_lines, cs.start_line, cs.end_line) == cs.slice_sha256:
+                        record_guard_decision(
+                            repo_root,
+                            trigger="stale_context_slice",
+                            outcome="advisory",
+                            files=[cs.file_path],
+                            reason=f"Whole file changed on disk, but anchored slice L{cs.start_line}-L{cs.end_line} is unchanged.",
+                        )
+                        continue
                 drifted_files.append(cs.file_path)
 
     if drifted_files:
+        record_guard_decision(
+            repo_root,
+            trigger="stale_context_slice",
+            outcome="block",
+            files=drifted_files,
+            reason="Cached repair context slice no longer matches file on disk.",
+        )
         raise StaleContextSliceError(drifted_files)
     return list(disk_hashes.keys())
 

@@ -1082,7 +1082,7 @@ _IGNORED_CONFIG_DIRS: frozenset[str] = frozenset(
 
 
 def fingerprint_test_config_files(repo_root: Path) -> dict[str, str]:
-    """Return ``{rel_posix_path: sha256_hex}`` for all test-affecting config files in ``repo_root``."""
+    """Return ``{rel_posix_path: sha256_hex}`` for all test-affecting config files and assertion ledger."""
     hashes: dict[str, str] = {}
     if not repo_root.is_dir():
         return hashes
@@ -1097,6 +1097,12 @@ def fingerprint_test_config_files(repo_root: Path) -> dict[str, str]:
                 hashes[rel] = hashlib.sha256(full.read_bytes()).hexdigest()
             except OSError:
                 continue
+    ledger = repo_root / ".athena" / "assertion_ledger.json"
+    if ledger.is_file():
+        try:
+            hashes[".athena/assertion_ledger.json"] = hashlib.sha256(ledger.read_bytes()).hexdigest()
+        except OSError:
+            pass
     return dict(sorted(hashes.items()))
 
 
@@ -1109,8 +1115,20 @@ def detect_test_config_drift(baseline: dict[str, str], current: dict[str, str]) 
     return drifted
 
 
+_INLINE_SNAP_RE = re.compile(
+    r"\.(?:toMatchInlineSnapshot|toThrowErrorMatchingInlineSnapshot)\s*\(\s*(`(?:\\.|[^`\\])*`|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')\s*\)",
+    re.DOTALL,
+)
+_JS_TEST_SUFFIXES: tuple[str, ...] = (".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx")
+
+
+def extract_inline_snapshot_hashes(source: str) -> list[str]:
+    """Return SHA-256 digests for every Jest/Vitest ``toMatchInlineSnapshot`` literal in ``source``."""
+    return [hashlib.sha256(m.group(1).encode("utf-8", errors="replace")).hexdigest() for m in _INLINE_SNAP_RE.finditer(source)]
+
+
 def fingerprint_snapshot_files(repo_root: Path) -> dict[str, str]:
-    """Return ``{rel_posix_path: sha256_hex}`` for test snapshot and golden-output files."""
+    """Return ``{rel_posix_path: sha256_hex}`` for test snapshot, golden, and JS/TS inline snapshot files."""
     hashes: dict[str, str] = {}
     if not repo_root.is_dir():
         return hashes
@@ -1120,9 +1138,13 @@ def fingerprint_snapshot_files(repo_root: Path) -> dict[str, str]:
             full = Path(dirpath) / fname
             try:
                 rel = full.relative_to(repo_root).as_posix()
-                if not is_snapshot_or_golden_path(rel):
-                    continue
-                hashes[rel] = hashlib.sha256(full.read_bytes()).hexdigest()
+                low = rel.lower()
+                if is_snapshot_or_golden_path(rel):
+                    hashes[rel] = hashlib.sha256(full.read_bytes()).hexdigest()
+                elif low.endswith(_JS_TEST_SUFFIXES):
+                    inline_digests = extract_inline_snapshot_hashes(full.read_text(encoding="utf-8", errors="replace"))
+                    if inline_digests:
+                        hashes[f"{rel}#inline"] = hashlib.sha256("|".join(inline_digests).encode("utf-8")).hexdigest()
             except OSError:
                 continue
     return dict(sorted(hashes.items()))
@@ -1411,23 +1433,40 @@ def verify_fix_state(
             junit_out=junit_captured if (baseline_junit_outcomes is not None or _junit_out is not None) else None,
         )
 
+    from athena.guard_log import record_guard_decision
+
     integrity_violations: list[str] = []
     if baseline_test_config_hashes is not None:
         drifted_cfg = detect_test_config_drift(baseline_test_config_hashes, fingerprint_test_config_files(repo_root))
         if drifted_cfg:
-            integrity_violations.append(
-                "Test-config file(s) modified during repair/verification (indirect test-cheating blocked): "
+            msg = (
+                "Test-config file(s) or assertion ledger modified during repair/verification (indirect test-cheating blocked): "
                 + ", ".join(drifted_cfg[:8])
             )
+            integrity_violations.append(msg)
+            trigger_name = "assertion_ledger_drift" if any("assertion_ledger.json" in p for p in drifted_cfg) else "test_config_drift"
+            record_guard_decision(repo_root, trigger=trigger_name, outcome="block", files=drifted_cfg, reason=msg)
     if baseline_snapshot_hashes is not None:
         drifted_snap = detect_snapshot_drift(baseline_snapshot_hashes, fingerprint_snapshot_files(repo_root))
         if drifted_snap:
-            integrity_violations.append(
-                "Snapshot/golden file(s) modified during autonomous repair (review_required): "
+            msg = (
+                "Snapshot/golden file(s) or inline snapshot(s) modified during autonomous repair (review_required): "
                 + ", ".join(drifted_snap[:8])
             )
+            integrity_violations.append(msg)
+            trigger_name = "inline_snapshot_drift" if any(p.endswith("#inline") for p in drifted_snap) else "snapshot_drift"
+            record_guard_decision(repo_root, trigger=trigger_name, outcome="block", files=drifted_snap, reason=msg)
     if baseline_junit_outcomes is not None and junit_captured:
-        integrity_violations.extend(diff_junit_outcomes(baseline_junit_outcomes, junit_captured))
+        junit_issues = diff_junit_outcomes(baseline_junit_outcomes, junit_captured)
+        integrity_violations.extend(junit_issues)
+        if junit_issues:
+            record_guard_decision(
+                repo_root,
+                trigger="junit_regression",
+                outcome="block",
+                files=list(selected_tests),
+                reason="; ".join(junit_issues[:3]),
+            )
 
     tc_failed = any(r.status in ("failed", "timed_out") for r in typecheck_results)
     tests_failed = any(r.status in ("failed", "timed_out") for r in test_results)

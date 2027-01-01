@@ -12,6 +12,29 @@ All notable changes to Athena are recorded here. The project follows semantic ve
   - Unknown flags and invalid allowed roots now exit with status 2 and an error instead of being silently ignored.
   - `ATHENA_ALLOWED_ROOTS` behaves as before when no `--allowed-root` is passed; when the flag is passed it takes precedence for that server process (same as `athena mcp`).
 
+## 1.4.5
+
+### Added (Community Hardening, Inline Snapshots, Guard Log & Dependency Guard)
+
+- **Decision-Time Guard Audit Log (`src/athena/guard_log.py`)**:
+  - Appends structured JSONL records to `.athena/guard_decisions.jsonl` (opt-out via `ATHENA_DISABLE_GUARD_LOG=1`) for every guard block and `review_required` advisory to support incident reviews.
+- **Anchored Slice SHA-256 Check (`src/athena/ai_providers.py`)**:
+  - Added `slice_sha256` on `CallerContextSlice`: when a formatter modifies unrelated lines outside the anchored slice, Athena logs an advisory instead of forcing a loop restart, while still failing closed if the slice itself changed.
+- **JS/TS Inline Snapshot Guard (`src/athena/verify_fix.py`)**:
+  - Added `extract_inline_snapshot_hashes()` covering Jest/Vitest `toMatchInlineSnapshot(...)` and `toThrowErrorMatchingInlineSnapshot(...)` inside `*.test.*` / `*.spec.*` files.
+- **Assertion Ledger Tamper Protection (`src/athena/ai_providers.py`, `src/athena/verify_fix.py`)**:
+  - Fingerprints `.athena/assertion_ledger.json` alongside test-config files and blocks auto-promoting it into `allowed_files`.
+- **New-Dependency / Slopsquatting Guard (`src/athena/dependency_guard.py`)**:
+  - Zero-LLM scanner flagging newly added packages (and unpinned specs) across `pyproject.toml`, `requirements*.txt`, `package.json`, `Cargo.toml` and `go.mod`.
+- **Unified `athena guard` & `athena ledger` CLI (`src/athena/cli.py`)**:
+  - Added `athena guard` (single staged safety gate combining breaking changes, new dependencies, snapshot review and assertion-ledger check) and `athena ledger {snapshot,check}`.
+- **Merged Community Fixes**:
+  - `athena-mcp` now parses `--allowed-root` and rejects unknown flags (`#44`), native Claude Code plugin/marketplace pack (`#41`) and `--hard-only` on `athena check --staged` (`#40`).
+- **Real Repository Audit (`pingdotgg/t3code`, `1,200` commits cloned, `41,903` files)**:
+  - `1,000`-commit dependency/snapshot scan (`7.3s`): flagged `2` commits introducing `9` new dependencies (`0` standalone snapshot commits).
+  - Real JS/TS inline snapshot scan: found and hashed **`26` `toMatchInlineSnapshot` assertions across `7` `*.test.ts` files**.
+  - AST breaking-change audit on `15` recent commits: **`0` crashes**, **`99.96%` avg static parse coverage**, `4` breaking commits / `11` hard call breaks (`0` advisories).
+
 ## 1.4.4
 
 ### Added (Snapshot & Golden-File Guard)

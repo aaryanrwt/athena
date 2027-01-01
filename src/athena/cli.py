@@ -290,6 +290,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Audit-only mode: print breaking changes but exit 0 (override for intentional breaking changes)",
     )
 
+    # guard command (1-command staged safety gate: breaks + deps + snapshots + ledger)
+    p_grd = sub.add_parser("guard", help="Unified staged guardrail: breaking changes, new dependencies, snapshots & assertion ledger")
+    p_grd.add_argument("repo_path", nargs="?", default=".", help="Path to local Git repository (default: .)")
+    p_grd.add_argument("--hard-only", action="store_true", help="Gate only on hard call-site breaks")
+    p_grd.add_argument("--allow-breaking", action="store_true", help="Warn and exit 0 instead of failing")
+
+    # ledger command (split-commit assertion ledger)
+    p_led = sub.add_parser("ledger", help="Manage split-commit AST assertion ledger (.athena/assertion_ledger.json)")
+    p_led.add_argument("action", choices=["snapshot", "check"], help="Record baseline snapshot or verify HEAD against ledger")
+    p_led.add_argument("repo_path", nargs="?", default=".", help="Path to local Git repository (default: .)")
+    p_led.add_argument("--path", default=None, help="Optional custom ledger JSON path")
+
     # report command
     p_rep = sub.add_parser("report", help="Render a static breaking-change report")
     p_rep.add_argument("repo_path", help="Path to local Git repository")
@@ -583,6 +595,97 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0 if args.allow_breaking else 1
         return 0
+
+    if args.command == "ledger":
+        from athena.assertion_ledger import verify_against_assertion_ledger, write_assertion_ledger
+
+        try:
+            root = validate_repo_path(args.repo_path)
+        except AthenaValidationError as exc:
+            print(json.dumps({"status": "error", "error_code": exc.code, "error_message": exc.message}, indent=2))
+            return 2
+        custom_path = Path(args.path) if args.path else None
+        if args.action == "snapshot":
+            saved = write_assertion_ledger(root, ledger_path=custom_path)
+            print(json.dumps({"status": "ok", "action": "snapshot", "ledger_path": str(saved)}, indent=2))
+            return 0
+        res = verify_against_assertion_ledger(root, ledger_path=custom_path)
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("ok") else 1
+
+    if args.command == "guard":
+        from athena.assertion_ledger import DEFAULT_LEDGER_REL, verify_against_assertion_ledger
+        from athena.dependency_guard import scan_diff_for_new_dependencies
+        from athena.guard_log import record_guard_decision
+
+        try:
+            root = validate_repo_path(args.repo_path)
+        except AthenaValidationError as exc:
+            print(json.dumps({"status": "error", "error_code": exc.code, "error_message": exc.message}, indent=2))
+            return 2
+
+        res = check_staged(str(root))
+        if res.get("status") != "ok":
+            print(json.dumps(res, indent=2))
+            return 2
+
+        blocked = False
+        findings = res.get("potential_breaking_changes") or []
+        hard = _hard_breaks(findings)
+        active = hard if args.hard_only else findings
+        for f in active:
+            print(f"athena guard: [{f.get('severity')}] {f.get('file_path')}: {f.get('title')}")
+        if active:
+            blocked = True
+            record_guard_decision(
+                root,
+                trigger="hard_call_break" if args.hard_only else "breaking_change",
+                outcome="block",
+                files=[str(f.get("file_path") or "") for f in active],
+                reason=f"{len(active)} finding(s) in staged changes ({len(hard)} hard, {len(findings) - len(hard)} advisory)",
+            )
+
+        snap_files = res.get("snapshot_files_changed") or []
+        if snap_files:
+            print(f"athena guard: [review_required] {len(snap_files)} snapshot/golden file(s) changed: {', '.join(snap_files[:5])}")
+            record_guard_decision(
+                root,
+                trigger="snapshot_drift",
+                outcome="review_required",
+                files=snap_files,
+                reason="Snapshot/golden file(s) changed in staged diff.",
+            )
+
+        new_deps = scan_diff_for_new_dependencies(root, staged=True)
+        for dep in new_deps:
+            print(f"athena guard: [dependency_warning] {dep['reason']}")
+        if new_deps:
+            record_guard_decision(
+                root,
+                trigger="new_dependency",
+                outcome="review_required",
+                files=[d["file"] for d in new_deps],
+                reason=f"{len(new_deps)} new dependency addition(s) detected (slopsquatting guard).",
+            )
+
+        ledger_file = root / DEFAULT_LEDGER_REL
+        if ledger_file.is_file():
+            led = verify_against_assertion_ledger(root, ledger_file)
+            if not led.get("ok"):
+                blocked = True
+                for v in (led.get("violations") or [])[:10]:
+                    print(f"athena guard: [assertion_ledger] {v['file']}::{v['test']}: {v['reason']}")
+                record_guard_decision(
+                    root,
+                    trigger="assertion_ledger_drift",
+                    outcome="block",
+                    files=[v["file"] for v in (led.get("violations") or [])],
+                    reason=f"{led.get('violations_count', 0)} assertion ledger violation(s).",
+                )
+
+        if not blocked and not snap_files and not new_deps:
+            print("athena guard: PASS (0 breaking changes, 0 snapshot drifts, 0 new dependencies)")
+        return 0 if (not blocked or args.allow_breaking) else 1
 
     if args.command == "report":
         if not args.html:

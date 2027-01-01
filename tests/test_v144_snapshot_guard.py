@@ -78,7 +78,8 @@ def test_real_repo_snapshot_mutation_fails_verify_and_flags_review_required(tmp_
     )
     assert rep.verified_ok is False
     assert rep.verification_status == "verified_fail"
-    assert "Snapshot/golden file(s) modified" in rep.feedback_for_ai
+    assert "Snapshot/golden file(s)" in rep.feedback_for_ai
+    assert "modified during autonomous repair" in rep.feedback_for_ai
     assert "tests/__snapshots__/render.snap" in rep.feedback_for_ai
 
     # 3. In a committed PR diff, breaking-changes reports it as review_required (no crash / no false hard break)

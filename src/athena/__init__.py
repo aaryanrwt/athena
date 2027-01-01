@@ -1,5 +1,5 @@
 """Athena: Local-First, Evidence-Backed Multi-Language Git & AST Change Intelligence MCP Server."""
 
-__version__ = "1.4.4"
+__version__ = "1.4.5"
 __author__ = "Aaryan Rawat"
 __email__ = "aaryan28rwt@gmail.com"

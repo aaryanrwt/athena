@@ -208,6 +208,10 @@ athena report . --html --base main --target HEAD --output blast-radius.html
 athena fix . --base main --target HEAD --format diff
 athena affected-tests . --base main --target HEAD
 
+# Run the unified staged guardrail (breaking changes, new dependencies, snapshots & assertion ledger)
+athena guard .
+athena ledger snapshot .
+
 # Verify with compilers, type checkers, and impacted tests
 athena verify-fix . --base main --target WORKING_TREE
 ```
@@ -269,7 +273,7 @@ GitHub Actions (live on [GitHub Marketplace](https://github.com/marketplace/acti
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.4
+- uses: aaryanrwt/athena@v1.4.5
 ```
 
 Docker, pre-commit hooks, optional Rust acceleration, and provider configuration are covered in [docs/integrations.md](docs/integrations.md).
