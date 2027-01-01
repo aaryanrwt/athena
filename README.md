@@ -184,6 +184,22 @@ pip install athena-mcp
 uvx athena-mcp --allowed-root /path/to/your/repo
 ```
 
+**One-command staged safety gate (`v1.4.5`):**
+
+```bash
+# Checks breaking changes, secrets (.env/.claude/settings.local.json),
+# new dependencies, inline snapshots, assertion ledger, and diff bloat
+athena guard .
+
+# Intercept destructive shell commands in PreToolUse hooks
+athena guard . --command "git push --force origin main"
+```
+
+**One-click MCP install:**
+[Cursor](https://cursor.com/en/install-mcp?name=athena&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdGhlbmEtbWNwIl19) ·
+[VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=athena&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22athena-mcp%22%5D%7D) ·
+Claude Code: `claude plugin install athena --marketplace aaryanrwt/athena`
+
 Run `athena doctor .` to confirm your environment. For local development from source: `git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`.
 
 ## Quick Start

@@ -212,3 +212,39 @@ def test_secret_leak_and_destructive_command_guard(tmp_path: Path, capsys: pytes
     assert cli_main(["guard", str(repo), "--command", "git reset --hard HEAD"]) == 1
     assert "[destructive_command]" in capsys.readouterr().out
     assert cli_main(["guard", str(repo), "--command", "git status"]) == 0
+
+
+def test_diff_bloat_guard_flags_oversized_staged_diff_and_ignores_lockfiles(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from athena.diff_bloat_guard import parse_numstat_output
+
+    stats = parse_numstat_output(
+        "10\t2\tsrc/app.py\n"
+        "500\t10\tpackage-lock.json\n"
+        "350\t60\tsrc/service.py\n"
+    )
+    assert stats["files_changed"] == 2
+    assert stats["lines_added"] == 360
+    assert stats["lines_deleted"] == 62
+    assert stats["total_churn"] == 422
+
+    repo = tmp_path / "bloat_repo"
+    _init_repo(repo)
+    (repo / "base.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    # Stage a big diff (15 lines > custom --max-lines 10)
+    (repo / "base.py").write_text("\n".join(f"v{i} = {i}" for i in range(15)) + "\n", encoding="utf-8")
+    subprocess.run(["git", "add", "base.py"], cwd=repo, check=True)
+
+    # Default non-strict warns and exits 0
+    assert cli_main(["guard", str(repo), "--max-lines", "10"]) == 0
+    out = capsys.readouterr().out
+    assert "[diff_bloat]" in out
+    assert any(d["trigger"] == "diff_bloat" for d in read_guard_decisions(repo))
+
+    # --strict-bloat blocks with exit 1
+    assert cli_main(["guard", str(repo), "--max-lines", "10", "--strict-bloat"]) == 1
+    assert "[diff_bloat]" in capsys.readouterr().out

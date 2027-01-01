@@ -296,6 +296,9 @@ def main(argv: list[str] | None = None) -> int:
     p_grd.add_argument("--hard-only", action="store_true", help="Gate only on hard call-site breaks")
     p_grd.add_argument("--allow-breaking", action="store_true", help="Warn and exit 0 instead of failing")
     p_grd.add_argument("--command", dest="shell_command", default=None, help="Check a shell command for destructive operations (for PreToolUse hooks)")
+    p_grd.add_argument("--max-files", type=int, default=12, help="Max staged files before diff-bloat warning (default: 12)")
+    p_grd.add_argument("--max-lines", type=int, default=400, help="Max staged line churn before diff-bloat warning (default: 400)")
+    p_grd.add_argument("--strict-bloat", action="store_true", help="Exit 1 on diff-bloat warnings")
 
     # ledger command (split-commit assertion ledger)
     p_led = sub.add_parser("ledger", help="Manage split-commit AST assertion ledger (.athena/assertion_ledger.json)")
@@ -617,6 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "guard":
         from athena.assertion_ledger import DEFAULT_LEDGER_REL, verify_against_assertion_ledger
         from athena.dependency_guard import scan_diff_for_new_dependencies
+        from athena.diff_bloat_guard import scan_staged_diff_bloat
         from athena.guard_log import record_guard_decision
         from athena.secret_guard import scan_command_for_destructive_ops, scan_staged_secrets
 
@@ -717,8 +721,27 @@ def main(argv: list[str] | None = None) -> int:
                 reason=f"{len(secret_hits)} staged secret/sensitive-file hit(s).",
             )
 
-        if not blocked and not snap_files and not new_deps:
-            print("athena guard: PASS (0 breaking changes, 0 secrets, 0 snapshot drifts, 0 new dependencies)")
+        bloat = scan_staged_diff_bloat(
+            root,
+            max_files=int(getattr(args, "max_files", 12)),
+            max_lines=int(getattr(args, "max_lines", 400)),
+        )
+        if bloat.get("bloated"):
+            strict_bloat = bool(getattr(args, "strict_bloat", False))
+            if strict_bloat:
+                blocked = True
+            for reason in bloat["reasons"]:
+                print(f"athena guard: [diff_bloat] {reason}")
+            record_guard_decision(
+                root,
+                trigger="diff_bloat",
+                outcome="block" if strict_bloat else "warn",
+                files=bloat.get("files", []),
+                reason="; ".join(bloat["reasons"]),
+            )
+
+        if not blocked and not snap_files and not new_deps and not bloat.get("bloated"):
+            print("athena guard: PASS (0 breaking changes, 0 secrets, 0 snapshot drifts, 0 new dependencies, 0 diff bloat)")
         return 0 if (not blocked or args.allow_breaking) else 1
 
     if args.command == "report":
