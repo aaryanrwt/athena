@@ -27,6 +27,8 @@
 
 <p align="center">
   <a href="https://pypi.org/project/athena-mcp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/athena-mcp?style=flat-square&color=111827&label=pypi" /></a>
+  <a href="https://pepy.tech/projects/athena-mcp"><img alt="PyPI Downloads" src="https://static.pepy.tech/personalized-badge/athena-mcp?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" /></a>
+  <a href="https://github.com/marketplace/actions/athena-breaking-change-audit"><img alt="GitHub Marketplace" src="https://img.shields.io/badge/marketplace-athena--action-111827?style=flat-square&logo=githubactions&logoColor=white" /></a>
   <a href="https://github.com/aaryanrwt/athena/actions/workflows/athena-audit.yml"><img alt="CI" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/ci.svg" /></a>
   <a href="https://github.com/aaryanrwt/athena/releases"><img alt="Release" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/release.svg" /></a>
   <a href="https://github.com/aaryanrwt/athena/stargazers"><img alt="GitHub Stars" src="https://raw.githubusercontent.com/aaryanrwt/athena/main/assets/badges/stars.svg" /></a>
@@ -87,11 +89,18 @@ Conecta Athena a Claude Desktop, Cursor o Claude Code en 10 segundos con `uvx` (
 }
 ```
 
-```bash
-# Generar configuración MCP para Cursor, Claude Desktop, VS Code o Claude Code
-athena init-mcp claude-code --allowed-root /path/to/your/repo
+**Plugin de Claude Code:** instala el servidor MCP, el guardia `PreToolUse` para `git commit`/`git push` y la skill `/athena:athena-audit` en un paso ([detalles](../integrations.md#claude-code-plugin-one-command-install)):
 
-# Servidor MCP estricto de solo lectura y confinado al workspace
+```text
+/plugin marketplace add aaryanrwt/athena
+/plugin install athena@athena
+```
+
+```bash
+# Generar configuración MCP para Cursor, Claude Desktop o VS Code
+athena init-mcp cursor
+
+# Servidor MCP estricto de solo lectura y confinado al workspace (sin escrituras en .athena/)
 athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
 ```
 
@@ -103,24 +112,28 @@ Requiere Python 3.9+ (verificado de Python 3.9 a 3.15) y Git.
 # Recomendado: instalar desde PyPI con gramáticas Tree-sitter para 14 lenguajes
 pip install "athena-mcp[ast]"
 
-# Instalación ligera
+# Instalación ligera (parser estructural en Python puro)
 pip install athena-mcp
 
-# Servidor MCP sin instalación vía uvx
+# Servidor MCP sin instalación vía uvx (requiere uv: https://docs.astral.sh/uv/)
 uvx athena-mcp --allowed-root /path/to/your/repo
 ```
 
-Ejecuta `athena doctor .` para comprobar tu entorno.
+Ejecuta `athena doctor .` para comprobar tu entorno. Para desarrollo local desde código fuente: `git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`.
 
 ## Inicio Rápido
+
+Ejecuta estos comandos desde la raíz de un repositorio Git tras [instalar el CLI](#instalación). Para probar el mapa del repositorio sin instalar el CLI aparte, ejecuta `uvx --from athena-mcp athena map .`.
 
 ```bash
 athena map .
 athena graph . --query "auth"
 
-# Detectar breaking changes y generar mapa HTML estático de radio de impacto
+# Detectar breaking changes y generar mapa HTML estático de radio de impacto (modo oscuro, sin JS)
 athena check --staged
-athena breaking-changes . --base main --target HEAD --format html --output blast-radius.html
+athena check --staged --hard-only  # Ignorar avisos como nuevas excepciones de validación
+athena breaking-changes . --base main --target HEAD --hard-only
+athena report . --html --base main --target HEAD --output blast-radius.html
 
 # Previsualizar parches seguros y seleccionar tests impactados
 athena fix . --base main --target HEAD --format diff
@@ -147,7 +160,7 @@ flowchart LR
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
     fetch-depth: 0
-- uses: aaryanrwt/athena@v1.4.2
+- uses: aaryanrwt/athena@v1.4.4
 ```
 
 ## Documentación y Contribución
