@@ -39,7 +39,7 @@ from athena.mcp_config import (
     write_mcp_config,
 )
 from athena.remediation import generate_fix_plan
-from athena.sarif import breaking_report_to_sarif
+from athena.sarif import breaking_report_to_sarif, guard_findings_to_sarif
 from athena.security import (
     AthenaValidationError,
     validate_repo_path,
@@ -299,6 +299,9 @@ def main(argv: list[str] | None = None) -> int:
     p_grd.add_argument("--max-files", type=int, default=None, help="Max staged files before diff-bloat warning (default: 12)")
     p_grd.add_argument("--max-lines", type=int, default=None, help="Max staged line churn before diff-bloat warning (default: 400)")
     p_grd.add_argument("--strict-bloat", action=argparse.BooleanOptionalAction, default=None, help="Exit 1 on diff-bloat warnings")
+    p_grd.add_argument("--format", choices=["text", "sarif"], default="text", help="Output format: text (default) or sarif")
+    p_grd.add_argument("--sarif-out", default=None, help="Write SARIF to this path instead of stdout")
+    p_brk.add_argument("--sarif-out", default=None, help="Write SARIF to this path instead of stdout")
 
     # ledger command (split-commit assertion ledger)
     p_led = sub.add_parser("ledger", help="Manage split-commit AST assertion ledger (.athena/assertion_ledger.json)")
@@ -507,7 +510,11 @@ def main(argv: list[str] | None = None) -> int:
             res["potential_breaking_changes"] = filtered
             res["total_potential_breaking_changes"] = len(filtered)
         if args.format == "sarif" and res.get("status") == "ok":
-            print(json.dumps(breaking_report_to_sarif(res), indent=2))
+            payload = json.dumps(breaking_report_to_sarif(res), indent=2)
+            if getattr(args, "sarif_out", None):
+                Path(args.sarif_out).write_text(payload + "\n", encoding="utf-8")
+            else:
+                print(payload)
         else:
             print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "ok" else 1
@@ -744,6 +751,17 @@ def main(argv: list[str] | None = None) -> int:
 
         if not blocked and not snap_files and not new_deps and not bloat.get("bloated"):
             print("athena guard: PASS (0 breaking changes, 0 secrets, 0 snapshot drifts, 0 new dependencies, 0 diff bloat)")
+        if getattr(args, "format", "text") == "sarif":
+            sarif_findings = [{"rule_id": f"athena/{f.get('change_kind') or 'breaking_change'}", "level": "error" if f.get("break_category") == "hard_call_break" else "warning", "message": str(f.get("title") or "breaking change"), "file": str(f.get("file_path") or "")} for f in active]
+            sarif_findings += [{"rule_id": "athena/snapshot_drift", "level": "warning", "message": "Snapshot/golden file changed", "file": str(s)} for s in snap_files]
+            sarif_findings += [{"rule_id": "athena/new_dependency", "level": "warning", "message": str(d.get("reason")), "file": str(d.get("file") or "")} for d in new_deps]
+            sarif_findings += [{"rule_id": "athena/secret_leak", "level": "error", "message": str(s.get("reason")), "file": str(s.get("file") or "")} for s in secret_hits]
+            sarif_findings += [{"rule_id": "athena/diff_bloat", "level": "warning", "message": str(r), "file": (bloat.get("files") or [""])[0]} for r in bloat.get("reasons", [])]
+            payload = json.dumps(guard_findings_to_sarif(sarif_findings), indent=2)
+            if getattr(args, "sarif_out", None):
+                Path(args.sarif_out).write_text(payload + "\n", encoding="utf-8")
+            else:
+                print(payload)
         return 0 if (not blocked or args.allow_breaking) else 1
 
     if args.command == "report":

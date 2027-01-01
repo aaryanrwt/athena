@@ -119,3 +119,17 @@ def breaking_report_to_sarif(report: dict[str, Any]) -> dict[str, Any]:
             }
         ],
     }
+
+
+
+def guard_findings_to_sarif(findings: list[dict[str, Any]]) -> dict[str, Any]:
+    """Convert guard findings (rule_id/level/message/file/line) to SARIF 2.1.0."""
+    rules: dict[str, dict[str, Any]] = {}
+    results: list[dict[str, Any]] = []
+    for finding in sorted(findings, key=lambda f: (str(f.get("rule_id")), str(f.get("file")), int(f.get("line") or 0), str(f.get("message")))):
+        rule_id = str(finding.get("rule_id") or "athena/guard")
+        rules.setdefault(rule_id, {"id": rule_id, "name": rule_id.split("/")[-1], "shortDescription": {"text": str(finding.get("title") or rule_id)}, "fullDescription": {"text": "Athena guard finding detected by deterministic staged-diff analysis."}})
+        line = finding.get("line")
+        span = {"start_line": int(line), "end_line": int(finding.get("end_line") or line)} if line else None
+        results.append({"ruleId": rule_id, "level": str(finding.get("level") or "warning"), "message": {"text": str(finding.get("message") or rule_id)}, "locations": [_location(str(finding.get("file") or ""), span)]})
+    return {"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [{"tool": {"driver": {"name": "athena", "version": __version__, "informationUri": "https://github.com/aaryanrwt/athena", "rules": [rules[k] for k in sorted(rules)]}}, "results": results}]}
