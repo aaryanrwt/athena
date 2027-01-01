@@ -1,6 +1,6 @@
 {
   "name": "athena",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "Local-first change-intelligence guardrail for Claude Code: Athena's MCP server, a PreToolUse hook that blocks git commit/push on breaking staged changes, and an /athena-audit breaking-change and blast-radius review.",
   "author": {
     "name": "Aaryan Rawat",
