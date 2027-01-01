@@ -7,6 +7,7 @@ working-tree rollback when verification gates fail.
 
 from __future__ import annotations
 
+import ast as _ast
 import hashlib
 import os
 import re
@@ -1127,6 +1128,24 @@ def extract_inline_snapshot_hashes(source: str) -> list[str]:
     return [hashlib.sha256(m.group(1).encode("utf-8", errors="replace")).hexdigest() for m in _INLINE_SNAP_RE.finditer(source)]
 
 
+def extract_python_inline_snapshot_hashes(source: str) -> list[str]:
+    try:
+        tree = _ast.parse(source)
+    except SyntaxError:
+        return []
+    digests: list[str] = []
+    for node in _ast.walk(tree):
+        if not isinstance(node, _ast.Call) or not node.args:
+            continue
+        func = node.func
+        name = func.id if isinstance(func, _ast.Name) else func.attr if isinstance(func, _ast.Attribute) else ''
+        if name != 'snapshot':
+            continue
+        payload = _ast.dump(node.args[0], include_attributes=False)
+        digests.append(hashlib.sha256(payload.encode('utf-8')).hexdigest())
+    return digests
+
+
 def fingerprint_snapshot_files(repo_root: Path) -> dict[str, str]:
     """Return ``{rel_posix_path: sha256_hex}`` for test snapshot, golden, and JS/TS inline snapshot files."""
     hashes: dict[str, str] = {}
@@ -1141,7 +1160,12 @@ def fingerprint_snapshot_files(repo_root: Path) -> dict[str, str]:
                 low = rel.lower()
                 if is_snapshot_or_golden_path(rel):
                     hashes[rel] = hashlib.sha256(full.read_bytes()).hexdigest()
-                elif low.endswith(_JS_TEST_SUFFIXES):
+                elif low.endswith('.py'):
+                text = full.read_text(encoding='utf-8', errors='replace')
+                inline_digests = extract_python_inline_snapshot_hashes(text) if 'snapshot(' in text else []
+                if inline_digests:
+                    hashes[f'{rel}#inline'] = hashlib.sha256('|'.join(inline_digests).encode('utf-8')).hexdigest()
+            elif low.endswith(_JS_TEST_SUFFIXES):
                     inline_digests = extract_inline_snapshot_hashes(full.read_text(encoding="utf-8", errors="replace"))
                     if inline_digests:
                         hashes[f"{rel}#inline"] = hashlib.sha256("|".join(inline_digests).encode("utf-8")).hexdigest()
